@@ -1,0 +1,6 @@
+from collections.abc import Iterator
+from typing import Any
+
+class WhisperModel:
+    def __init__(self, model_size_or_path: str, **kwargs: Any) -> None: ...
+    def transcribe(self, audio: Any, **kwargs: Any) -> tuple[Iterator[Any], Any]: ...

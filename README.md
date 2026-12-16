@@ -1,87 +1,107 @@
-# whisper-server
+# asr-api
 
-Сервер распознавания речи с OpenAI-совместимым API. Внутри
-[faster-whisper](https://github.com/SYSTRAN/faster-whisper) или
-[GigaAM-v3](https://github.com/salute-developers/GigaAM) (только русский); работает
-на CPU и на GPU, запускается через `uv run` или Docker.
+Сервер распознавания речи с OpenAI-совместимым HTTP API. Один процесс обслуживает
+одну модель. Для параллельного запуска [faster-whisper](https://github.com/SYSTRAN/faster-whisper),
+[GigaAM v3 и v4](https://github.com/salute-developers/GigaAM) используйте отдельные контейнеры.
 
-- `/v1/audio/transcriptions` и `/v1/audio/translations` в формате OpenAI, плюс
-  простой `/transcribe`;
-- ответы `json`, `text`, `srt`, `vtt`, `verbose_json` со словами и метками времени;
-- записи до 2 часов, раздельное распознавание каналов стерео, подсказки лексики;
-- модель грузится по первому запросу и выгружается по простою, при нехватке
-  видеопамяти работа продолжается на CPU;
-- очередь FIFO, параллельная обработка нескольких записей, токен по желанию.
-
-Почему всё устроено именно так и на каких замерах это держится:
-[docs/README.md](docs/README.md).
-
-## Варианты
-
-Движок и устройство выбираются при установке, один вариант за раз:
-
-| Вариант | Движок | Устройство | uv | Docker-образ |
+| Модель | Тег NVIDIA | Тег CPU | Порт в Compose | Возможности |
 | --- | --- | --- | --- | --- |
-| `cpu` | faster-whisper | CPU | `uv sync` | `ghcr.io/the80hz/whisper-api:latest` |
-| `gpu` | faster-whisper | NVIDIA, CUDA 12 | `uv sync --extra gpu` | `ghcr.io/the80hz/whisper-api:gpu` |
-| `gigaam` | GigaAM-v3 | NVIDIA | `uv sync --extra gigaam` | `ghcr.io/the80hz/whisper-api:gigaam` |
-| `gigaam-cpu` | GigaAM-v3 | CPU | `uv sync --extra gigaam-cpu` | `ghcr.io/the80hz/whisper-api:gigaam-cpu` |
+| `large-v3-turbo` | `whisper` | `whisper-cpu` | 3373 | Много языков, подсказки, определение языка |
+| `v3_e2e_rnnt` | `gigaam-v3` | `gigaam-v3-cpu` | 3375 | Русский |
+| `v4_rnnt` | `gigaam-v4` | `gigaam-v4-cpu` | 3376 | Русский и английский в одной записи |
 
-У каждого образа есть и тег, закреплённый на коммит: `sha-<коммит>`,
-`gpu-sha-<коммит>`, `gigaam-sha-<коммит>`, `gigaam-cpu-sha-<коммит>`. Для
-развёртывания лучше он: если `pull` оборвётся посреди слоя, плавающий тег молча
-оставит старый локальный образ. `cpu`, `gpu` и `gigaam-cpu` собираются для
-`linux/amd64` и `linux/arm64`, `gigaam` только для `linux/amd64`. Пакеты
-публичные, логин не нужен.
+Образы публикуются в `ghcr.io/the80hz/asr-api`. Для развёртывания закрепите
+тег на конкретном коммите по шаблону `<тег>-sha-<короткий SHA>`.
+GigaAM с CUDA собирается для `linux/amd64`, остальные варианты также для `linux/arm64`.
+
+Все три модели поддерживают `/transcribe`, `/v1/audio/transcriptions`, форматы
+`json`, `text`, `srt`, `vtt`, `verbose_json`, временные метки слов и раздельное
+распознавание каналов. Сервер загружает модель при старте и повторно по первому
+запросу после выгрузки. При нехватке видеопамяти возможен переход на CPU.
+[Замеры и решения](docs/README.md).
 
 ## Быстрый старт
 
+### Docker Compose
+
+Нужны Docker Compose 2.24 или новее и для GPU — NVIDIA Container Toolkit.
+Настройки можно скопировать из [sample.env](sample.env) в `.env`.
+Без профилей Compose запускает Whisper. Чтобы запустить только один сервис,
+укажите его имя. Для локальной сборки добавьте `--build` после `up`.
+
 ```bash
-cp sample.env .env
+docker compose up -d
+docker compose up -d gigaam-v4
+docker compose --profile gigaam-v3 --profile gigaam-v4 up -d
+docker compose -f compose.yml -f compose.gpu.yml --profile gigaam-v3 --profile gigaam-v4 up -d
 ```
+
+Первая команда запускает Whisper на CPU, вторая выбирает только GigaAM v4.
+Третья поднимает все три сервиса на CPU, четвёртая — на GPU. У каждого сервиса
+свои тома весов и логов. Порты задают `PORT`, `GIGAAM_V3_PORT`, `GIGAAM_V4_PORT`.
+Для v3 также работают прежние `GIGAAM_PORT` и профиль `gigaam`.
+
+### Docker без Compose
+
+Внутри отдельного контейнера по умолчанию используется порт 3373.
+Выбор `--target` совпадает с тегом. Без него собирается `whisper-cpu`.
+
+```bash
+docker build --target gigaam-v4-cpu -t asr-api:gigaam-v4-cpu .
+docker run --rm -p 127.0.0.1:3376:3373 \
+  -v asr_api_gigaam_v4_cache:/home/asr/.cache/gigaam asr-api:gigaam-v4-cpu
+```
+
+Для готового GPU-образа после публикации в GHCR достаточно одной команды.
+
+```bash
+docker run --rm --gpus all -p 127.0.0.1:3376:3373 \
+  -v asr_api_gigaam_v4_cache:/home/asr/.cache/gigaam ghcr.io/the80hz/asr-api:gigaam-v4
+```
+
+### Переход с whisper-server
+
+- Смените путь образа с `ghcr.io/the80hz/whisper-api` на `ghcr.io/the80hz/asr-api`.
+  Старым тегам `latest`, `gpu`, `gigaam`, `gigaam-cpu` соответствуют
+  `whisper-cpu`, `whisper`, `gigaam-v3`, `gigaam-v3-cpu`. Для сборки используйте
+  `--target` с новым тегом вместо `--build-arg VARIANT`.
+- При `docker run --env-file` удалите из общего файла `ENGINE` и `GIGAAM_MODEL`,
+  иначе они заменят выбор образа. В Compose приоритет у настроек конкретного сервиса.
+  Для смены весов в нём предусмотрены `GIGAAM_V3_MODEL` и `GIGAAM_V4_MODEL`.
+- Контейнеры работают с UID и GID 1000. При подключении каталогов хоста проверьте
+  доступ на запись. Логи пишутся в `/app/logs`, кеши — в `/home/asr/.cache/huggingface`
+  и `/home/asr/.cache/gigaam`. Чтобы подключить старые каталоги в Compose, задайте
+  `WHISPER_CACHE_DIR=./model-cache`, `WHISPER_LOG_DIR=./logs`,
+  `GIGAAM_V3_CACHE_DIR=./model-cache/gigaam` и `GIGAAM_V3_LOG_DIR=./logs/gigaam`.
+  Для v4 есть отдельные `GIGAAM_V4_CACHE_DIR` и `GIGAAM_V4_LOG_DIR`.
+- Команда запуска теперь `asr-api`, приложение для Uvicorn — `asr_api.server:app`.
+  Адреса HTTP API сохранены.
 
 ### uv
 
-Python 3.13 и [uv](https://docs.astral.sh/uv/).
+Для локального запуска нужны Python 3.13 и [uv](https://docs.astral.sh/uv/).
+Выберите одну из команд. Для NVIDIA у Whisper добавьте `--extra gpu`,
+у GigaAM замените `--extra gigaam-cpu` на `--extra gigaam`.
 
 ```bash
-uv sync                          # или --extra gpu, --extra gigaam, --extra gigaam-cpu
-uv run whisper-server            # порт из PORT, по умолчанию 3373
+uv run --locked asr-api
+ENGINE=gigaam GIGAAM_MODEL=v3_e2e_rnnt PORT=3375 uv run --locked --extra gigaam-cpu asr-api
+ENGINE=gigaam GIGAAM_MODEL=v4_rnnt PORT=3376 uv run --locked --extra gigaam-cpu asr-api
 ```
 
-GigaAM включается переменной `ENGINE=gigaam` (в `.env` или в окружении). Веса
-скачиваются при первом старте: Whisper в `~/.cache/huggingface`, GigaAM в
-`~/.cache/gigaam`. Пока качаются веса GigaAM, сервис не отвечает на HTTP.
-
-То же через Makefile: `make setup` (или `setup-gpu`, `setup-gigaam`,
-`setup-gigaam-cpu`), затем `make run`.
-
-### Docker
-
-```bash
-docker compose up -d                                              # CPU
-docker compose -f compose.yml -f compose.gpu.yml up -d            # GPU
-docker compose --profile gigaam up -d                             # + GigaAM на CPU, порт 3375
-docker compose -f compose.yml -f compose.gpu.yml --profile gigaam up -d   # + GigaAM на GPU
-```
-
-Compose берёт готовые образы из GHCR; `--build` соберёт их локально. Без compose:
-
-```bash
-docker build --build-arg VARIANT=gigaam-cpu -t whisper-api:gigaam-cpu .
-docker run --env-file .env -e ENGINE=gigaam -p 3373:3373 \
-  -v ./model-cache/gigaam:/root/.cache/gigaam whisper-api:gigaam-cpu
-```
-
-Для GPU нужен NVIDIA Container Toolkit и флаг `--gpus all`. Если CUDA падает с
-ошибкой про `libcudnn_ops.so`, образ не тот: нужен `:gpu`, а не `:latest`.
+При первом старте сервис скачивает веса в `~/.cache/huggingface` или
+`~/.cache/gigaam`. До завершения загрузки HTTP недоступен.
 
 ### Проверка
 
+Для GigaAM v4 проверьте `model=v4_rnnt` и `model_state=loaded`, затем
+отправьте короткую запись с речью. Проба тишины в `/health` проверяет детектор
+речи, но может завершиться до вызова декодера.
+
 ```bash
-curl -s localhost:3373/health
-curl -s localhost:3373/v1/audio/transcriptions \
-  -F file=@audio.wav -F language=ru -F response_format=text
+curl -fsS localhost:3376/health
+curl -fsS localhost:3376/v1/audio/transcriptions \
+  -F file=@audio.wav -F response_format=verbose_json -F 'timestamp_granularities[]=word'
 ```
 
 ## API
@@ -118,8 +138,8 @@ curl -s localhost:3373/v1/audio/transcriptions \
  "words": [{"start": 0.0, "end": 0.4, "word": "...", "probability": 0.9}]}
 ```
 
-- `model` — модель, которая реально работала (после перехода на CPU это
-  `CPU_FALLBACK_MODEL`).
+- `model` — модель, которая реально работала. При переходе на CPU Whisper
+  может сменить модель на `CPU_FALLBACK_MODEL`. GigaAM сохраняет выбранную версию.
 - `channels` — число каналов файла, `channel_mode` повторяет запрос; `channel`
   есть у каждого сегмента при `split`.
 - `words` внутри сегментов только с `timestamp_granularities[]=word`. Общий список
@@ -140,7 +160,8 @@ curl -s localhost:3373/v1/audio/transcriptions \
 | Поле | Смысл |
 | --- | --- |
 | `model_state` | `loaded` или `sleeping` |
-| `model`, `device`, `compute_type` | что использовала последняя загрузка, а не что написано в настройках |
+| `engine`, `model` | движок и имя весов, например `gigaam` и `v4_rnnt` |
+| `device`, `compute_type` | устройство и тип вычислений последней загрузки. У GigaAM это тип энкодера, `float16` на CUDA и `float32` на CPU |
 | `cpu_fallback` | `true`, если модель на CPU после нехватки видеопамяти |
 | `model_idle_seconds`, `model_unload_seconds` | сколько осталось до выгрузки |
 | `transcribe_workers` | сколько записей обрабатывается одновременно |
@@ -172,7 +193,7 @@ faster-whisper сам режет звук на окна по 30 с, поэтом
   список по `start`, `id` — позиция в нём;
 - моно — это один канал (`channel: 0`), а не ошибка; файл с тремя и больше
   каналами делится на столько же прогонов;
-- без `language` язык определяется по каналу 0 и используется для остальных;
+- без `language` Whisper определяет язык по каналу 0 и использует его для остальных;
 - каналы идут по очереди, так что `split` занимает примерно суммарную длительность
   каналов.
 
@@ -180,22 +201,26 @@ faster-whisper сам режет звук на окна по 30 с, поэтом
 
 ## GigaAM
 
-`ENGINE=gigaam` отдаёт тот же API, но распознаёт GigaAM-v3 (`v3_e2e_rnnt`). Очередь,
-воркеры, ограничения, раздельные каналы и все форматы ответа работают так же.
+`ENGINE=gigaam` поддерживает обе версии. Без указания модели сохраняется
+`v3_e2e_rnnt`. Для v4 используйте `v4_rnnt`. В v4 сервис запускает только
+декодер `e2e`, который возвращает оформленный текст с пунктуацией и цифрами.
+Обработка файлов остаётся пакетной. Потокового HTTP API нет.
 
 Отличия:
 
-- Модель берёт не больше 25 с за раз, поэтому запись режется Silero VAD на куски
-  по паузам, куски идут через модель пачками (`GIGAAM_BATCH_SIZE`), каждый кусок
-  делится на фразы по паузам между словами. Музыка ожидания не поглощает соседнюю
-  речь, чем грешит Whisper.
+- Для обеих версий Silero VAD ищет речь. Сервер режет запись по паузам на части
+  до 24 с, обрабатывает их пачками (`GIGAAM_BATCH_SIZE`) и разбивает результат
+  на фразы по паузам между словами.
 - Детектор речи смотрит на запись дважды: как есть и выровненной по громкости
   (`GIGAAM_QUIET_SPEECH`). Из второго прохода берутся только слова там, где первый
   видел тишину. Так не пропадает тихий голос после громкого звука; цена — примерно
   вдвое больше работы модели.
-- Текстового входа нет: `hotwords`, `prompt`, `temperature` и `language`
-  принимаются и игнорируются. Редкие фамилии и названия препаратов выходят хуже,
-  чем у Whisper с подсказками. Английский и перевод не поддерживаются.
+- Параметры `hotwords`, `prompt`, `temperature` и `language` игнорируются.
+  За переводом обращайтесь к Whisper. Оба варианта GigaAM даже на запрос
+  перевода вернут расшифровку на исходном языке.
+- В ответах `verbose_json` и `/transcribe` поле `language` у v3 равно `"ru"`.
+  v4 понимает русскую и английскую речь, но не определяет язык записи
+  отдельным полем, поэтому возвращается `null`.
 - У слов нет `probability`, у сегментов нет `avg_logprob`.
 - Тире диалога, которое модель пишет отдельным токеном, отбрасывается.
 - При нехватке видеопамяти та же модель перегружается на CPU, меньшей нет.
@@ -244,7 +269,7 @@ CPU на декодирование звука, поэтому число под
 | `PORT` | `3373` | порт HTTP |
 | `ENGINE` | `whisper` | `whisper` или `gigaam` |
 | `WHISPER_MODEL` | `large-v3-turbo` | модель faster-whisper |
-| `GIGAAM_MODEL` | `v3_e2e_rnnt` | модель GigaAM |
+| `GIGAAM_MODEL` | `v3_e2e_rnnt` | веса GigaAM. В образах v4 установлено `v4_rnnt` |
 | `GIGAAM_DOWNLOAD_ROOT` | пусто | каталог весов GigaAM; пусто — `~/.cache/gigaam` |
 | `GIGAAM_BATCH_SIZE` | `16` | кусков одной записи в одной пачке GigaAM |
 | `GIGAAM_QUIET_SPEECH` | `true` | второй проход детектора по выровненной громкости |
@@ -275,14 +300,14 @@ CPU на декодирование звука, поэтому число под
 | `TEMPERATURE_FALLBACK` | `true` | повтор с повышенной температурой при провале порогов |
 | `HALLUCINATION_SILENCE_THRESHOLD` | `1.0` | пропуск тишины вокруг подозрительных галлюцинаций; `0` — выключить |
 | `LOG_LEVEL` | `INFO` | уровень логов |
-| `LOG_FILE` | `logs/whisper.log` | файл логов, каталог создаётся сам |
+| `LOG_FILE` | `logs/asr.log` | файл логов, каталог создаётся сам |
 | `API_TOKEN` | пусто | bearer-токен для путей распознавания |
 | `API_KEY` | пусто | старое имя `API_TOKEN` для совместимости; `API_TOKEN` важнее |
 
 ## Структура
 
 ```text
-src/whisper_server/
+src/asr_api/
 ├── server.py          API, очередь, жизненный цикл модели, faster-whisper
 ├── gigaam_engine.py   движок GigaAM: VAD-нарезка, пачки, второй проход
 ├── chunking.py        нарезка записи на куски по паузам
@@ -295,9 +320,10 @@ docs/                  история, решения и замеры
 ## Разработка
 
 ```bash
-uv sync
-uv run ruff format --check . && uv run ruff check . && uv run pytest
+uv sync --locked
+make check
 ```
 
-CI (`.github/workflows/docker-publish.yml`) собирает все четыре образа на pull
-request и публикует их в GHCR при push в `main`.
+`make check` запускает Ruff, Pyright и pytest. В [CI](.github/workflows/docker-publish.yml)
+дополнительно проверяется выбор моделей в Compose. На pull request собираются
+все шесть образов. При push в `main` они публикуются в GHCR.

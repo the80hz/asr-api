@@ -1,4 +1,4 @@
-"""FastAPI application wrapping faster-whisper transcription."""
+"""FastAPI application for faster-whisper and GigaAM."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from importlib import import_module
 from math import isfinite
 from pathlib import Path
 from typing import Annotated, Any, Literal, TypeVar, cast
@@ -36,8 +37,9 @@ from fastapi import (
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from faster_whisper import WhisperModel
-from faster_whisper.tokenizer import _LANGUAGE_CODES
+from faster_whisper.tokenizer import _LANGUAGE_CODES  # pyright: ignore[reportPrivateUsage]
 from pydantic import BeforeValidator
+from starlette.middleware.base import RequestResponseEndpoint
 
 from .audio import AudioInfo, decode_channels, probe_audio
 from .config import settings
@@ -53,7 +55,7 @@ logging.basicConfig(
         logging.FileHandler(log_path, encoding="utf-8"),
     ],
 )
-logger = logging.getLogger("whisper-api")
+logger = logging.getLogger("asr-api")
 
 app_started_at = time.time()
 transcription_queue: asyncio.Queue["TranscriptionJob"] = asyncio.Queue(maxsize=settings.queue_max_size)
@@ -151,7 +153,7 @@ async def _lifespan(_: FastAPI):
         await _shutdown_worker()
 
 
-app = FastAPI(title="Whisper Server", version="0.1.0", lifespan=_lifespan)
+app = FastAPI(title="ASR API", version="0.1.0", lifespan=_lifespan)
 
 
 @dataclass(slots=True)
@@ -175,7 +177,7 @@ class TranscriptionJob:
 def _ensure_health_clip() -> Path:
     """Ensure a tiny silent WAV exists for health probes."""
 
-    health_path = Path(tempfile.gettempdir()) / "whisper_health.wav"
+    health_path = Path(tempfile.gettempdir()) / "asr_health.wav"
     if health_path.exists():
         return health_path
 
@@ -235,7 +237,7 @@ def _decode_segments(
         language or "auto",
     )
 
-    segments = []
+    segments: list[Any] = []
     next_progress_percent = 10
     last_progress_log = started
     for segment in segments_iter:
@@ -302,7 +304,7 @@ def _transcribe_file(job: TranscriptionJob) -> dict[str, Any]:
     )
     segments = [segment for _, segment in pairs]
     text = "".join(segment.text for segment in segments)
-    segment_details = []
+    segment_details: list[dict[str, Any]] = []
     for index, (channel, segment) in enumerate(pairs):
         detail: dict[str, Any] = {
             "id": index,
@@ -336,6 +338,7 @@ def _transcribe_file(job: TranscriptionJob) -> dict[str, Any]:
 
 
 def _word_details(segment: Any) -> list[dict[str, Any]]:
+    words: list[Any] = segment.words or []
     return [
         {
             "word": word.word,
@@ -343,7 +346,7 @@ def _word_details(segment: Any) -> list[dict[str, Any]]:
             "end": word.end,
             "probability": word.probability,
         }
-        for word in (segment.words or [])
+        for word in words
     ]
 
 
@@ -396,7 +399,7 @@ def _format_timestamp(seconds: float, *, separator: str) -> str:
 
 
 def _render_srt(segments: list[dict[str, Any]]) -> str:
-    blocks = []
+    blocks: list[str] = []
     for index, segment in enumerate(segments, start=1):
         start = _format_timestamp(float(segment["start"]), separator=",")
         end = _format_timestamp(float(segment["end"]), separator=",")
@@ -475,7 +478,7 @@ def _too_large_detail(max_bytes: int) -> str:
 
 
 @app.middleware("http")
-async def _reject_oversized_upload(request: Request, call_next):
+async def _reject_oversized_upload(request: Request, call_next: RequestResponseEndpoint) -> Response:
     """Refuse an oversized upload from its Content-Length before the body is received.
 
     Starlette parses the whole multipart body to disk before a handler runs, so the
@@ -645,7 +648,7 @@ async def _startup_worker() -> None:
     try:
         await run_in_threadpool(_load_model_sync)
     except Exception:
-        logger.exception("Failed to load Whisper model at startup")
+        logger.exception("Failed to load ASR model at startup")
 
     # Start idle watcher if enabled
     global model_watcher_task
@@ -669,7 +672,7 @@ async def _shutdown_worker() -> None:
     try:
         await run_in_threadpool(lambda: _unload_model_sync(force=True))
     except Exception:
-        logger.exception("Failed to unload Whisper model at shutdown")
+        logger.exception("Failed to unload ASR model at shutdown")
 
 
 # Model instance and idle-unload management.
@@ -720,7 +723,7 @@ def _cuda_device_count() -> int:
 
 def _torch_sees_cuda() -> bool:
     try:
-        import torch
+        torch = import_module("torch")
 
         return bool(torch.cuda.is_available())
     except Exception:  # noqa: BLE001 - treated as "no usable GPU"
@@ -780,7 +783,7 @@ def _cpu_fallback_target() -> tuple[str, str]:
 
     if settings.engine == "gigaam":
         # GigaAM has no smaller sibling to fall back to: the same model, slower.
-        return settings.gigaam_model, _cpu_compute_type()
+        return settings.gigaam_model, "float32"
     return settings.cpu_fallback_model or settings.whisper_model, _cpu_compute_type()
 
 
@@ -843,7 +846,7 @@ def _set_model(instance: WhisperModel, name: str, device: str, compute_type: str
 
 
 def _load_model_sync() -> WhisperModel:
-    """Load the Whisper model synchronously (safe to call from a thread).
+    """Load the ASR model synchronously (safe to call from a thread).
 
     Idempotent: will not reload if already loaded. The GPU is shared with other
     services, so a wake-up can land while another one holds the VRAM; when that
@@ -857,7 +860,11 @@ def _load_model_sync() -> WhisperModel:
 
         device = _resolve_device()
         name = _configured_model()
-        compute_type = _cpu_compute_type() if device == "cpu" else settings.compute_type
+        if settings.engine == "gigaam":
+            # The GigaAM encoder uses fp16 on CUDA and fp32 on CPU (not CTranslate2 int8).
+            compute_type = "float16" if device == "cuda" else "float32"
+        else:
+            compute_type = _cpu_compute_type() if device == "cpu" else settings.compute_type
 
         try:
             instance = _build_model(name, device, compute_type)
@@ -925,7 +932,7 @@ def _run_with_cuda_fallback(run: Callable[[WhisperModel], T], *, what: str) -> T
 
 
 def _unload_model_sync(*, force: bool = False) -> bool:
-    """Unload the Whisper model and free caches (best-effort)."""
+    """Unload the ASR model and free caches (best-effort)."""
 
     global model
     with model_lock:
@@ -934,7 +941,7 @@ def _unload_model_sync(*, force: bool = False) -> bool:
         if model_in_use > 0 and not force:
             return False
         logger.info(
-            "Unloading Whisper model %s (device=%s) from memory",
+            "Unloading ASR model %s (device=%s) from memory",
             model_name,
             model_device,
         )
@@ -948,7 +955,7 @@ def _unload_model_sync(*, force: bool = False) -> bool:
     except Exception:
         pass
     try:
-        import torch
+        torch = import_module("torch")
 
         if getattr(torch, "cuda", None) and torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -968,7 +975,7 @@ async def _model_idle_watcher() -> None:
                 if idle >= settings.model_unload_seconds:
                     if await run_in_threadpool(_unload_model_sync):
                         logger.info(
-                            "Whisper model unloaded after %.1fs idle (limit %.1fs)",
+                            "ASR model unloaded after %.1fs idle (limit %.1fs)",
                             idle,
                             settings.model_unload_seconds,
                         )
@@ -1001,7 +1008,7 @@ def _format_uptime(seconds: float) -> str:
     days, rem = divmod(seconds, 86_400)
     hours, rem = divmod(rem, 3_600)
     minutes, secs = divmod(rem, 60)
-    parts = []
+    parts: list[str] = []
     if int(days):
         parts.append(f"{int(days)}d")
     parts.append(f"{int(hours):02}:{int(minutes):02}:{secs:05.2f}")
@@ -1159,10 +1166,10 @@ async def openai_audio_translations(
 
 
 def main() -> None:  # pragma: no cover
-    """`whisper-server` command: serve the API on PORT."""
+    """`asr-api` command: serve the API on PORT."""
     import uvicorn
 
-    uvicorn.run("whisper_server.server:app", host="0.0.0.0", port=settings.port)
+    uvicorn.run("asr_api.server:app", host="0.0.0.0", port=settings.port)
 
 
 if __name__ == "__main__":  # pragma: no cover

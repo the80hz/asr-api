@@ -6,7 +6,7 @@ from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-logger = logging.getLogger("whisper-api.config")
+logger = logging.getLogger("asr-api.config")
 
 
 class Settings(BaseSettings):
@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     whisper_model: str = "large-v3-turbo"
     # Which recogniser serves the requests: faster-whisper or GigaAM (optional extra `gigaam`).
     engine: str = "whisper"
-    # GigaAM model name; `v3_e2e_rnnt` writes punctuation and gives word timestamps.
+    # Keep the pre-v4 default for existing ENGINE=gigaam installations.
     gigaam_model: str = "v3_e2e_rnnt"
     # Where GigaAM keeps its weights. Empty means ~/.cache/gigaam.
     gigaam_download_root: str = ""
@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     device: str = "auto"
     compute_type: str = "int8"
-    log_file: str = "logs/whisper.log"
+    log_file: str = "logs/asr.log"
     queue_max_size: int = 8
     # Recordings transcribed at the same time. One GPU model serves all of them
     # (CTranslate2 `num_workers`); each takes its own share of VRAM while it runs.
@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     temperature_fallback: bool = True
     hallucination_silence_threshold: float = 1.0
     cpu_threads: int = 0
-    # If >0, automatically unload the Whisper model after this many seconds of idle time.
+    # If >0, automatically unload the model after this many seconds of idle time.
     # Set to 0 to disable automatic unload.
     model_unload_seconds: float = 60.0
     # Run a /health probe only when it does not have to wake a sleeping model.
@@ -72,6 +72,7 @@ class Settings(BaseSettings):
 
     @classmethod
     def _default(cls, info: ValidationInfo, value: Any) -> Any:
+        assert info.field_name is not None
         default = cls.model_fields[info.field_name].default
         logger.warning(
             "Invalid %s=%r; using default %r",

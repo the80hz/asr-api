@@ -1,26 +1,26 @@
-# GPU override:  docker compose -f compose.yml -f compose.gpu.yml up -d
-# Needs the NVIDIA Container Toolkit on the host.
-services:
-  whisper-api:
-    image: ghcr.io/the80hz/whisper-api:gpu
-    build:
-      args:
-        VARIANT: gpu
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - capabilities: [gpu]
-              count: all
+# Requires NVIDIA Container Toolkit on the host.
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - capabilities: [gpu]
+          count: all
 
-  gigaam:
-    image: ghcr.io/the80hz/whisper-api:gigaam
+services:
+  whisper:
+    image: ghcr.io/the80hz/asr-api:whisper
     build:
-      args:
-        VARIANT: gigaam
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - capabilities: [gpu]
-              count: all
+      target: whisper
+    deploy: *gpu
+
+  gigaam-v3:
+    image: ghcr.io/the80hz/asr-api:gigaam-v3
+    build:
+      target: gigaam-v3
+    deploy: *gpu
+
+  gigaam-v4:
+    image: ghcr.io/the80hz/asr-api:gigaam-v4
+    build:
+      target: gigaam-v4
+    deploy: *gpu

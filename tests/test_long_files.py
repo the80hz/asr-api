@@ -14,8 +14,8 @@ from fastapi.testclient import TestClient
 import numpy as np
 import pytest
 
-from whisper_server import server
-from whisper_server.audio import AudioInfo
+from asr_api import server
+from asr_api.audio import AudioInfo
 
 
 def _word(text: str, start: float, end: float) -> SimpleNamespace:

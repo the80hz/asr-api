@@ -10,7 +10,45 @@ on:
   workflow_dispatch:
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked ruff check .
+      - run: uv run --locked pyright
+      - run: uv run --locked pytest
+      - name: Check image defaults and Compose selection with legacy settings
+        shell: bash
+        run: |
+          if grep -Eq '^(ENGINE|GIGAAM_MODEL)=' sample.env; then
+            echo 'sample.env must preserve the engine and model selected by the image' >&2
+            exit 1
+          fi
+          cp sample.env .env
+          printf '\nENGINE=whisper\nGIGAAM_MODEL=v3_e2e_rnnt\n' >> .env
+          for suffix in '-cpu' ''; do
+            files=(-f compose.yml)
+            if [[ -z "$suffix" ]]; then files+=(-f compose.gpu.yml); fi
+            docker compose "${files[@]}" --profile '*' config --format json |
+              jq -e --arg suffix "$suffix" '
+                .services |
+                .whisper.environment.ENGINE == "whisper" and
+                ."gigaam-v3".environment.ENGINE == "gigaam" and
+                ."gigaam-v3".environment.GIGAAM_MODEL == "v3_e2e_rnnt" and
+                ."gigaam-v4".environment.ENGINE == "gigaam" and
+                ."gigaam-v4".environment.GIGAAM_MODEL == "v4_rnnt" and
+                all(to_entries[];
+                  .value.build.target == (.key + $suffix) and
+                  .value.image == ("ghcr.io/the80hz/asr-api:" + .key + $suffix)
+                )'
+          done
+
   docker:
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -19,35 +57,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - variant: cpu
-            latest_tag: latest
-            sha_prefix: sha-
-            ref_suffix: ""
-          - variant: gpu
-            latest_tag: gpu
-            sha_prefix: gpu-sha-
-            ref_suffix: -gpu
-          # GigaAM engine: torch with its own CUDA libraries, x86-64 only.
-          - variant: gigaam
+          - variant: whisper
+          - variant: whisper-cpu
+          - variant: gigaam-v3
             platforms: linux/amd64
-            latest_tag: gigaam
-            sha_prefix: gigaam-sha-
-            ref_suffix: -gigaam
-          # GigaAM engine on CPU-only torch.
-          - variant: gigaam-cpu
-            latest_tag: gigaam-cpu
-            sha_prefix: gigaam-cpu-sha-
-            ref_suffix: -gigaam-cpu
+          - variant: gigaam-v3-cpu
+          - variant: gigaam-v4
+            platforms: linux/amd64
+          - variant: gigaam-v4-cpu
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
@@ -61,24 +88,20 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/whisper-api
-          # Links the package to this repository, which is what makes it inherit
-          # the repository's public visibility instead of defaulting to private.
+          images: ghcr.io/${{ github.repository_owner }}/asr-api
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          flavor: latest=false
           tags: |
-            type=raw,value=${{ matrix.latest_tag }},enable={{is_default_branch}}
-            type=sha,format=short,prefix=${{ matrix.sha_prefix }}
-            type=ref,event=branch,suffix=${{ matrix.ref_suffix }}
+            type=raw,value=${{ matrix.variant }},enable={{is_default_branch}}
+            type=sha,format=short,prefix=${{ matrix.variant }}-sha-
 
       - name: Build and push (${{ matrix.variant }})
         uses: docker/build-push-action@v6
         with:
           platforms: ${{ matrix.platforms || 'linux/amd64,linux/arm64' }}
           context: .
-          file: ./Dockerfile
-          build-args: |
-            VARIANT=${{ matrix.variant }}
+          target: ${{ matrix.variant }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

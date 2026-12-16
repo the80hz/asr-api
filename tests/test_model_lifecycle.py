@@ -5,7 +5,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 import pytest
 
-from whisper_server import server
+from asr_api import server
 
 
 class FakeModel:

@@ -2,19 +2,19 @@ version = 1
 revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
-    "extra != 'extra-14-whisper-server-gigaam' and extra != 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu'",
-    "python_full_version >= '3.14' and sys_platform == 'linux' and extra != 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version < '3.14' and sys_platform == 'linux' and extra != 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version < '3.14' and sys_platform != 'linux' and extra != 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version >= '3.14' and extra == 'extra-14-whisper-server-gigaam' and extra != 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version < '3.14' and extra == 'extra-14-whisper-server-gigaam' and extra != 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "extra != 'extra-14-whisper-server-gigaam' and extra != 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
+    "extra != 'extra-7-asr-api-gigaam' and extra != 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'",
+    "python_full_version >= '3.14' and sys_platform == 'linux' and extra != 'extra-7-asr-api-gigaam' and extra == 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version < '3.14' and sys_platform == 'linux' and extra != 'extra-7-asr-api-gigaam' and extra == 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-7-asr-api-gigaam' and extra == 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version < '3.14' and sys_platform != 'linux' and extra != 'extra-7-asr-api-gigaam' and extra == 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version >= '3.14' and extra == 'extra-7-asr-api-gigaam' and extra != 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version < '3.14' and extra == 'extra-7-asr-api-gigaam' and extra != 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "extra != 'extra-7-asr-api-gigaam' and extra != 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
 ]
 conflicts = [[
-    { package = "whisper-server", extra = "gigaam" },
-    { package = "whisper-server", extra = "gigaam-cpu" },
-    { package = "whisper-server", extra = "gpu" },
+    { package = "asr-api", extra = "gigaam" },
+    { package = "asr-api", extra = "gigaam-cpu" },
+    { package = "asr-api", extra = "gpu" },
 ]]
 
 [[package]]
@@ -51,6 +51,78 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/16/ce/8a777047513153587e5434fd752e89334ac33e379aa3497db860eeb60377/anyio-4.12.0.tar.gz", hash = "sha256:73c693b567b0c55130c104d0b43a9baf3aa6a31fc6110116509f27bf75e21ec0", size = 228266, upload-time = "2025-11-28T23:37:38.911Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7f/9c/36c5c37947ebfb8c7f22e0eb6e4d188ee2d53aa3880f3f2744fb894f0cb1/anyio-4.12.0-py3-none-any.whl", hash = "sha256:dad2376a628f98eeca4881fc56cd06affd18f659b17a747d3ff0307ced94b1bb", size = 113362, upload-time = "2025-11-28T23:36:57.897Z" },
+]
+
+[[package]]
+name = "asr-api"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "av" },
+    { name = "fastapi" },
+    { name = "faster-whisper" },
+    { name = "numpy" },
+    { name = "pydantic-settings" },
+    { name = "python-multipart" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.optional-dependencies]
+gigaam = [
+    { name = "gigaam" },
+    { name = "silero-vad" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" } },
+    { name = "torchaudio", version = "2.11.0", source = { registry = "https://pypi.org/simple" } },
+]
+gigaam-cpu = [
+    { name = "gigaam" },
+    { name = "silero-vad" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "torchaudio", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "torchaudio", version = "2.11.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+]
+gpu = [
+    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux'" },
+    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'linux'" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pyright" },
+    { name = "pytest" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "av", specifier = ">=16.0.1" },
+    { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "faster-whisper", specifier = ">=1.0.0" },
+    { name = "gigaam", marker = "extra == 'gigaam'", git = "https://github.com/salute-developers/GigaAM?rev=323ca6982c2238f9a7dd728e769dce09e1bcb908" },
+    { name = "gigaam", marker = "extra == 'gigaam-cpu'", git = "https://github.com/salute-developers/GigaAM?rev=323ca6982c2238f9a7dd728e769dce09e1bcb908" },
+    { name = "numpy", specifier = ">=2.3.5" },
+    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux' and extra == 'gpu'", specifier = ">=12.4.0" },
+    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'linux' and extra == 'gpu'", specifier = ">=9.1.0" },
+    { name = "pydantic-settings", specifier = ">=2.6.0" },
+    { name = "python-multipart", specifier = ">=0.0.6" },
+    { name = "silero-vad", marker = "extra == 'gigaam'", specifier = ">=6.2.3" },
+    { name = "silero-vad", marker = "extra == 'gigaam-cpu'", specifier = ">=6.2.3" },
+    { name = "torch", marker = "sys_platform == 'linux' and extra == 'gigaam-cpu'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "asr-api", extra = "gigaam-cpu" } },
+    { name = "torch", marker = "sys_platform != 'linux' and extra == 'gigaam-cpu'", specifier = ">=2.6" },
+    { name = "torch", marker = "extra == 'gigaam'", specifier = ">=2.6" },
+    { name = "torchaudio", marker = "sys_platform == 'linux' and extra == 'gigaam-cpu'", specifier = ">=2.11.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "asr-api", extra = "gigaam-cpu" } },
+    { name = "torchaudio", marker = "sys_platform != 'linux' and extra == 'gigaam-cpu'", specifier = ">=2.11.0" },
+    { name = "torchaudio", marker = "extra == 'gigaam'", specifier = ">=2.11.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30.0" },
+]
+provides-extras = ["gpu", "gigaam", "gigaam-cpu"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pyright", specifier = ">=1.1.400" },
+    { name = "pytest", specifier = ">=8.3.4" },
+    { name = "ruff", specifier = ">=0.8.2" },
 ]
 
 [[package]]
@@ -176,7 +248,7 @@ name = "click"
 version = "8.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/3d/fa/656b739db8587d7b5dfa22e22ed02566950fbfbcdc20311993483657a5c0/click-8.3.1.tar.gz", hash = "sha256:12ff4785d337a1bb490bb7e9c2b1ee5da3112e94a8622f26a6c77f5d2fc6842a", size = 295065, upload-time = "2025-11-15T20:45:42.706Z" }
 wheels = [
@@ -236,7 +308,7 @@ name = "cuda-bindings"
 version = "13.4.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-pathfinder", marker = "extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "cuda-pathfinder", marker = "extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f8/a9/c83eb5aa055a4b0c3776d83f6f88b9e778a6fe0415210977c889c6a0bb8a/cuda_bindings-13.4.3-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d7c6c9f46fca7f3fc61959ef9a2398ac656172145b43f408e0a6492360cf1c0c", size = 6316533, upload-time = "2026-09-23T02:22:09.694Z" },
@@ -271,43 +343,43 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 curand = [
-    { name = "nvidia-curand", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-curand", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 
 [[package]]
@@ -370,8 +442,8 @@ wheels = [
 
 [[package]]
 name = "gigaam"
-version = "0.2.0"
-source = { git = "https://github.com/salute-developers/GigaAM?rev=7447938d791c4f3e643386ee22c33777004293a5#7447938d791c4f3e643386ee22c33777004293a5" }
+version = "1.0.0"
+source = { git = "https://github.com/salute-developers/GigaAM?rev=323ca6982c2238f9a7dd728e769dce09e1bcb908#323ca6982c2238f9a7dd728e769dce09e1bcb908" }
 dependencies = [
     { name = "hydra-core" },
     { name = "numpy" },
@@ -478,7 +550,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "filelock" },
     { name = "fsspec" },
-    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
     { name = "httpx" },
     { name = "packaging" },
     { name = "pyyaml" },
@@ -497,7 +569,7 @@ name = "humanfriendly"
 version = "10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyreadline3", marker = "sys_platform == 'win32' or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "pyreadline3", marker = "sys_platform == 'win32' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/cc/3f/2c29224acb2e2df4d2046e4c73ee2662023c58ff5b113c4c1adac0886c43/humanfriendly-10.0.tar.gz", hash = "sha256:6b0b831ce8f15f7300721aa49829fc4e83921a9a301cc7f606be6686a2288ddc", size = 360702, upload-time = "2021-09-17T21:40:43.31Z" }
 wheels = [
@@ -701,6 +773,15 @@ wheels = [
 ]
 
 [[package]]
+name = "nodeenv"
+version = "1.12.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e6/99/d27cfc9518f49e4cbc25c683ec7cf8704a9d31311341c291c0e78ddf791b/nodeenv-1.12.0.tar.gz", hash = "sha256:4ea7f88339310afebc3253f2c7a91b94bacf97d73a36a5c108962abdfaca501e", size = 131292, upload-time = "2026-10-31T19:03:18.847Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2d/6a/8a9ac7d5e2f7cf53c459bfef90ebc17a2f8cd54b665af96799d4c534840e/nodeenv-1.12.0-py3-none-any.whl", hash = "sha256:80644d65c10cc2be12e3e4b54b3367ff288c7ad24ae75c2dcc65454fc7449d4d", size = 39442, upload-time = "2026-10-31T19:03:17.427Z" },
+]
+
+[[package]]
 name = "numpy"
 version = "2.3.5"
 source = { registry = "https://pypi.org/simple" }
@@ -757,7 +838,7 @@ name = "nvidia-cublas"
 version = "13.1.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cuda-nvrtc", marker = "extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cuda-nvrtc", marker = "extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a7/a1/0bd24ee8c8d03adac032fd2909426a00c88f8c57961b1277ded97f91119f/nvidia_cublas-13.1.1.3-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:b7a210458267ac818974c53038fbec2e969d5c99f305ab15c72522fa9f001dd5", size = 542848918, upload-time = "2026-04-08T18:46:22.985Z" },
@@ -836,7 +917,7 @@ name = "nvidia-cudnn-cu13"
 version = "9.24.0.43"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cublas", marker = "extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ca/30/7c257e3d5cb4fecb147b93895c66e29c93f8e76d74b45bb418ff0587c4ec/nvidia_cudnn_cu13-9.24.0.43-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:a6812a554a1ff0413e9c52b84c26c050380649ab9615f9c16bded368ce9f421f", size = 650976863, upload-time = "2026-07-02T16:23:39.248Z" },
@@ -849,7 +930,7 @@ name = "nvidia-cufft"
 version = "12.0.0.61"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-nvjitlink", marker = "extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8b/ae/f417a75c0259e85c1d2f83ca4e960289a5f814ed0cea74d18c353d3e989d/nvidia_cufft-12.0.0.61-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:2708c852ef8cd89d1d2068bdbece0aa188813a0c934db3779b9b1faa8442e5f5", size = 214053554, upload-time = "2025-09-04T08:31:38.196Z" },
@@ -881,9 +962,9 @@ name = "nvidia-cusolver"
 version = "12.0.4.66"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas", marker = "extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-cusparse", marker = "extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-nvjitlink", marker = "extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-cublas", marker = "extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
+    { name = "nvidia-cusparse", marker = "extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
+    { name = "nvidia-nvjitlink", marker = "extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c8/c3/b30c9e935fc01e3da443ec0116ed1b2a009bb867f5324d3f2d7e533e776b/nvidia_cusolver-12.0.4.66-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:02c2457eaa9e39de20f880f4bd8820e6a1cfb9f9a34f820eb12a155aa5bc92d2", size = 223467760, upload-time = "2025-09-04T08:33:04.222Z" },
@@ -896,7 +977,7 @@ name = "nvidia-cusparse"
 version = "12.6.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink", marker = "extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "nvidia-nvjitlink", marker = "extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f8/94/5c26f33738ae35276672f12615a64bd008ed5be6d1ebcb23579285d960a9/nvidia_cusparse-12.6.3.3-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:80bcc4662f23f1054ee334a15c72b8940402975e0eab63178fc7e670aa59472c", size = 162155568, upload-time = "2025-09-04T08:33:42.864Z" },
@@ -1156,11 +1237,24 @@ wheels = [
 ]
 
 [[package]]
+name = "pyright"
+version = "1.1.414"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "nodeenv" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e1/1b/244c7b710031ada80f27e579ec20d28a2285dfc318fed0339866b1047f12/pyright-1.1.414.tar.gz", hash = "sha256:523c0a97c60da6333234955c277730c9cf4f5bd6d5399e7b7d2b0fc5d3599524", size = 4154638, upload-time = "2026-09-10T12:26:53.181Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d7/ba/18b6e682ead424ad24bcc134339ae5d1b931cd9ae260540592a058a91279/pyright-1.1.414-py3-none-any.whl", hash = "sha256:2a6b4b3298c9eec174c5ed83bd338de6eee82df2992f3e1930e6199d381be36f", size = 6225049, upload-time = "2026-09-10T12:26:51.427Z" },
+]
+
+[[package]]
 name = "pytest"
 version = "9.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -1311,8 +1405,8 @@ version = "6.2.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "packaging" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu') or extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
+    { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/32/17/df6bfc8f659fc5c1e082c18275be67c5a581bd2d07734a65b141fc983ccf/silero_vad-6.2.3.tar.gz", hash = "sha256:d7a23b09202be4953915cb9173089bb307eed0418a9bd4794d9ec5af07fa1996", size = 29276676, upload-time = "2026-09-23T11:37:22.208Z" }
 wheels = [
@@ -1394,26 +1488,26 @@ name = "torch"
 version = "2.14.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version < '3.14' and sys_platform != 'linux' and extra != 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version >= '3.14' and extra == 'extra-14-whisper-server-gigaam' and extra != 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version < '3.14' and extra == 'extra-14-whisper-server-gigaam' and extra != 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
+    "python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-7-asr-api-gigaam' and extra == 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version < '3.14' and sys_platform != 'linux' and extra != 'extra-7-asr-api-gigaam' and extra == 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version >= '3.14' and extra == 'extra-7-asr-api-gigaam' and extra != 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version < '3.14' and extra == 'extra-7-asr-api-gigaam' and extra != 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
 ]
 dependencies = [
-    { name = "cuda-bindings", marker = "(python_full_version < '3.15' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "filelock", marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "fsspec", marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "jinja2", marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "networkx", marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "setuptools", marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "sympy", marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "triton", marker = "(python_full_version < '3.15' and sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "typing-extensions", marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or extra == 'extra-14-whisper-server-gigaam' or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "cuda-bindings", marker = "python_full_version < '3.15' and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "filelock", marker = "(sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu') or extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
+    { name = "fsspec", marker = "(sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu') or extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
+    { name = "jinja2", marker = "(sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu') or extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
+    { name = "networkx", marker = "(sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu') or extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
+    { name = "nvidia-cudnn-cu13", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "nvidia-cusparselt-cu13", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "nvidia-nccl-cu13", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "nvidia-nvshmem-cu13", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "setuptools", marker = "(sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu') or extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
+    { name = "sympy", marker = "(sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu') or extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
+    { name = "triton", marker = "python_full_version < '3.15' and sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "typing-extensions", marker = "(sys_platform != 'linux' and extra == 'extra-7-asr-api-gigaam-cpu') or extra == 'extra-7-asr-api-gigaam' or (extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7d/11/faaca4f8541c45127b7e0d6bb141221fe944c8466d89986b8466c6c195f9/torch-2.14.1-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:dbe359d705f4d67236743794c296c6dee93a922fd8117eff8c3e880d7d0fb2b9", size = 127315286, upload-time = "2026-09-30T17:52:27.43Z" },
@@ -1439,13 +1533,13 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "filelock", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "fsspec", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "jinja2", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "networkx", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "setuptools", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "sympy", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "typing-extensions", marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "filelock", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "fsspec", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "jinja2", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "networkx", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "setuptools", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "sympy", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
+    { name = "typing-extensions", marker = "sys_platform == 'linux' and extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.14.1%2Bcpu-cp313-cp313-linux_s390x.whl", hash = "sha256:4b323c71a5ac184485c87d694842157b1eb217c425ad69761dafd379d1590521", upload-time = "2026-09-30T19:47:59Z" },
@@ -1474,10 +1568,10 @@ name = "torchaudio"
 version = "2.11.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version < '3.14' and sys_platform != 'linux' and extra != 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version >= '3.14' and extra == 'extra-14-whisper-server-gigaam' and extra != 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
-    "python_full_version < '3.14' and extra == 'extra-14-whisper-server-gigaam' and extra != 'extra-14-whisper-server-gigaam-cpu' and extra != 'extra-14-whisper-server-gpu'",
+    "python_full_version >= '3.14' and sys_platform != 'linux' and extra != 'extra-7-asr-api-gigaam' and extra == 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version < '3.14' and sys_platform != 'linux' and extra != 'extra-7-asr-api-gigaam' and extra == 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version >= '3.14' and extra == 'extra-7-asr-api-gigaam' and extra != 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
+    "python_full_version < '3.14' and extra == 'extra-7-asr-api-gigaam' and extra != 'extra-7-asr-api-gigaam-cpu' and extra != 'extra-7-asr-api-gpu'",
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/9e/f76fcd9877c8c78f258ee34e0fb8291fdb91e6218d582d9ca66b1e4bd4ae/torchaudio-2.11.0-cp313-cp313-macosx_12_0_arm64.whl", hash = "sha256:e3f9696a9ef1d49acc452159b052370c636406d072e9d8f10895fda87b591ea9", size = 679904, upload-time = "2026-03-23T18:13:28.329Z" },
@@ -1526,7 +1620,7 @@ name = "tqdm"
 version = "4.67.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a8/4b/29b4ef32e036bb34e4ab51796dd745cdba7ed47ad142a9f4a1eb8e0c744d/tqdm-4.67.1.tar.gz", hash = "sha256:f8aef9c52c08c13a65f30ea34f4e5aac3fd1a34959879d7e59e63027286627f2", size = 169737, upload-time = "2024-11-24T20:12:22.481Z" }
 wheels = [
@@ -1595,11 +1689,11 @@ wheels = [
 
 [package.optional-dependencies]
 standard = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "colorama", marker = "sys_platform == 'win32' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
     { name = "httptools" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
-    { name = "uvloop", marker = "(platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
+    { name = "uvloop", marker = "platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32' or extra == 'extra-7-asr-api-gigaam' and (extra == 'extra-7-asr-api-gigaam-cpu' or extra == 'extra-7-asr-api-gpu') or extra == 'extra-7-asr-api-gigaam-cpu' and extra == 'extra-7-asr-api-gpu'" },
     { name = "watchfiles" },
     { name = "websockets" },
 ]
@@ -1705,74 +1799,4 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/86/eb/20b6cdf273913d0ad05a6a14aed4b9a85591c18a987a3d47f20fa13dcc47/websockets-15.0.1-cp313-cp313-win32.whl", hash = "sha256:ba9e56e8ceeeedb2e080147ba85ffcd5cd0711b89576b83784d8605a7df455fa", size = 176393, upload-time = "2025-03-05T20:02:53.814Z" },
     { url = "https://files.pythonhosted.org/packages/1b/6c/c65773d6cab416a64d191d6ee8a8b1c68a09970ea6909d16965d26bfed1e/websockets-15.0.1-cp313-cp313-win_amd64.whl", hash = "sha256:e09473f095a819042ecb2ab9465aee615bd9c2028e4ef7d933600a8401c79561", size = 176837, upload-time = "2025-03-05T20:02:55.237Z" },
     { url = "https://files.pythonhosted.org/packages/fa/a8/5b41e0da817d64113292ab1f8247140aac61cbf6cfd085d6a0fa77f4984f/websockets-15.0.1-py3-none-any.whl", hash = "sha256:f7a866fbc1e97b5c617ee4116daaa09b722101d4a3c170c787450ba409f9736f", size = 169743, upload-time = "2025-03-05T20:03:39.41Z" },
-]
-
-[[package]]
-name = "whisper-server"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "av" },
-    { name = "fastapi" },
-    { name = "faster-whisper" },
-    { name = "numpy" },
-    { name = "pydantic-settings" },
-    { name = "python-multipart" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.optional-dependencies]
-gigaam = [
-    { name = "gigaam" },
-    { name = "silero-vad" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" } },
-    { name = "torchaudio", version = "2.11.0", source = { registry = "https://pypi.org/simple" } },
-]
-gigaam-cpu = [
-    { name = "gigaam" },
-    { name = "silero-vad" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "torchaudio", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-    { name = "torchaudio", version = "2.11.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'linux' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gigaam-cpu') or (extra == 'extra-14-whisper-server-gigaam' and extra == 'extra-14-whisper-server-gpu') or (extra == 'extra-14-whisper-server-gigaam-cpu' and extra == 'extra-14-whisper-server-gpu')" },
-]
-gpu = [
-    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux'" },
-    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'linux'" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "av", specifier = ">=16.0.1" },
-    { name = "fastapi", specifier = ">=0.115.0" },
-    { name = "faster-whisper", specifier = ">=1.0.0" },
-    { name = "gigaam", marker = "extra == 'gigaam'", git = "https://github.com/salute-developers/GigaAM?rev=7447938d791c4f3e643386ee22c33777004293a5" },
-    { name = "gigaam", marker = "extra == 'gigaam-cpu'", git = "https://github.com/salute-developers/GigaAM?rev=7447938d791c4f3e643386ee22c33777004293a5" },
-    { name = "numpy", specifier = ">=2.3.5" },
-    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux' and extra == 'gpu'", specifier = ">=12.4.0" },
-    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'linux' and extra == 'gpu'", specifier = ">=9.1.0" },
-    { name = "pydantic-settings", specifier = ">=2.6.0" },
-    { name = "python-multipart", specifier = ">=0.0.6" },
-    { name = "silero-vad", marker = "extra == 'gigaam'", specifier = ">=6.2.3" },
-    { name = "silero-vad", marker = "extra == 'gigaam-cpu'", specifier = ">=6.2.3" },
-    { name = "torch", marker = "sys_platform == 'linux' and extra == 'gigaam-cpu'", specifier = ">=2.6", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "whisper-server", extra = "gigaam-cpu" } },
-    { name = "torch", marker = "sys_platform != 'linux' and extra == 'gigaam-cpu'", specifier = ">=2.6" },
-    { name = "torch", marker = "extra == 'gigaam'", specifier = ">=2.6" },
-    { name = "torchaudio", marker = "sys_platform == 'linux' and extra == 'gigaam-cpu'", specifier = ">=2.11.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "whisper-server", extra = "gigaam-cpu" } },
-    { name = "torchaudio", marker = "sys_platform != 'linux' and extra == 'gigaam-cpu'", specifier = ">=2.11.0" },
-    { name = "torchaudio", marker = "extra == 'gigaam'", specifier = ">=2.11.0" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30.0" },
-]
-provides-extras = ["gpu", "gigaam", "gigaam-cpu"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8.3.4" },
-    { name = "ruff", specifier = ">=0.8.2" },
 ]

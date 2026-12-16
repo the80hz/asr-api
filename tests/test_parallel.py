@@ -8,8 +8,8 @@ from typing import Any
 from fastapi.testclient import TestClient
 import pytest
 
-from whisper_server import server
-from whisper_server.audio import AudioInfo
+from asr_api import server
+from asr_api.audio import AudioInfo
 
 # The shared fixture replaces `_build_model` with a stub for every test.
 BUILD_MODEL = server._build_model

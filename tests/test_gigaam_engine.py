@@ -3,16 +3,27 @@
 The model itself is not loaded: these parts are plain Python.
 """
 
+from contextlib import nullcontext
+import sys
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi.testclient import TestClient
 import numpy as np
 import pytest
 
-from whisper_server import server
-from whisper_server.audio import AudioInfo
-from whisper_server.chunking import plan_chunks
-from whisper_server.gigaam_engine import Info, _drop_flash_import_error, batches, levelled, phrases_of_chunk, unheard
+from asr_api import server
+from asr_api.audio import AudioInfo
+from asr_api.chunking import plan_chunks
+from asr_api.gigaam_engine import (
+    GigaAmModel,
+    Info,
+    _drop_flash_import_error,
+    batches,
+    levelled,
+    phrases_of_chunk,
+    unheard,
+)
 
 BUILD_MODEL = server._build_model
 
@@ -72,9 +83,7 @@ def test_batches_put_chunks_of_similar_length_together():
 
 def test_gigaam_engine_is_built_from_its_own_settings(monkeypatch):
     built: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
-    monkeypatch.setattr(
-        "whisper_server.gigaam_engine.GigaAmModel", lambda *args, **kwargs: built.append((args, kwargs))
-    )
+    monkeypatch.setattr("asr_api.gigaam_engine.GigaAmModel", lambda *args, **kwargs: built.append((args, kwargs)))
     monkeypatch.setattr(server.settings, "engine", "gigaam")
     monkeypatch.setattr(server.settings, "gigaam_batch_size", 8)
     monkeypatch.setattr(server.settings, "gigaam_download_root", "/models")
@@ -84,14 +93,16 @@ def test_gigaam_engine_is_built_from_its_own_settings(monkeypatch):
     assert built == [(("v3_e2e_rnnt", "cuda"), {"download_root": "/models", "batch_size": 8, "quiet_speech": True})]
 
 
-def test_gigaam_engine_serves_the_same_endpoint(monkeypatch):
+@pytest.mark.parametrize(("name", "language"), [("v3_e2e_rnnt", "ru"), ("v4_rnnt", None)])
+def test_gigaam_engine_serves_the_same_endpoint(monkeypatch, name, language):
     class FakeGigaAm:
         def transcribe(self, _audio: Any, **options: Any):
             assert options["hotwords"] == "Иванов"  # accepted, and ignored by the real engine
-            return iter(phrases_of_chunk([("Добрый", 0.0, 0.3), ("день.", 0.35, 0.6)], offset=1.0)), Info(duration=5.0)
+            segments = phrases_of_chunk([("Добрый", 0.0, 0.3), ("день.", 0.35, 0.6)], offset=1.0)
+            return iter(segments), Info(duration=5.0, language=language)
 
     monkeypatch.setattr(server.settings, "engine", "gigaam")
-    monkeypatch.setattr(server.settings, "gigaam_model", "v3_e2e_rnnt")
+    monkeypatch.setattr(server.settings, "gigaam_model", name)
     monkeypatch.setattr(server.settings, "model_unload_seconds", 0.0)
     monkeypatch.setattr(server, "_build_model", lambda *_: FakeGigaAm())
     monkeypatch.setattr(server, "_resolve_device", lambda: "cpu")
@@ -106,13 +117,85 @@ def test_gigaam_engine_serves_the_same_endpoint(monkeypatch):
         health = client.get("/health").json()
 
     assert body["text"] == " Добрый день."
-    assert body["model"] == "v3_e2e_rnnt"
-    assert body["language"] == "ru"
+    assert body["model"] == name
+    assert body["language"] == language
     assert body["segments"][0]["words"] == [
         {"word": " Добрый", "start": 1.0, "end": 1.3, "probability": None},
         {"word": " день.", "start": 1.35, "end": 1.6, "probability": None},
     ]
     assert health["engine"] == "gigaam"
+    assert health["model"] == name
+    assert health["compute_type"] == "float32"
+
+
+@pytest.mark.parametrize(("name", "language"), [("v3_e2e_rnnt", "ru"), ("v4_rnnt", None)])
+def test_gigaam_batch_decodes_only_formatted_words_and_keeps_offsets(monkeypatch, tmp_path, name, language):
+    class Model:
+        def forward(self, wav, lengths):
+            assert wav.dtype == np.float32
+            assert wav.shape == (2, 25600)
+            assert lengths == [25600, 17600]
+            return "encoded", [40, 28]
+
+        def _decode_head(self, head, decoding, encoded, encoded_lengths, lengths, *, word_timestamps):
+            assert (head, decoding) == ("formatted", "tokenizer")
+            assert (encoded, encoded_lengths) == ("encoded", [40, 28])
+            assert lengths == [25600, 17600] and word_timestamps
+            word = SimpleNamespace(text="Hello!", start=0.1, end=0.4)
+            return [("Hello!", [word]), ("", [])]
+
+    class Single(Model):
+        head = "formatted"
+        decoding = "tokenizer"
+
+    class Dual(Model):
+        heads = {"e2e": "formatted", "raw": "unused"}
+        decodings = {"e2e": "tokenizer", "raw": "unused"}
+
+    def load_model(model_name, *, device, download_root):
+        assert model_name == name and device == "cpu" and download_root == str(tmp_path)
+        return Dual() if name == "v4_rnnt" else Single()
+
+    torch = SimpleNamespace(
+        device=str,
+        inference_mode=nullcontext,
+        tensor=lambda x, device: x,
+        from_numpy=lambda x: SimpleNamespace(to=lambda device: x),
+    )
+    silero = SimpleNamespace(
+        load_silero_vad=object,
+        get_speech_timestamps=lambda *_args, **_kwargs: [{"start": 1.0, "end": 1.5}, {"start": 26.0, "end": 27.0}],
+    )
+    package = SimpleNamespace(load_model=load_model, GigaAMASR=Single, GigaAMDualASR=Dual)
+    monkeypatch.setitem(sys.modules, "gigaam", package)
+    monkeypatch.setitem(sys.modules, "gigaam.encoder", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "silero_vad", silero)
+
+    model = GigaAmModel(name, "cpu", download_root=str(tmp_path), quiet_speech=False)
+    segments, info = model.transcribe(np.zeros(30 * 16000, dtype=np.float32), language="ru")
+    [only] = segments
+    assert info.language == language
+    assert only.text == " Hello!"
+    assert (only.start, only.end) == pytest.approx((25.8, 26.1))
+
+
+def test_v4_oom_keeps_the_same_model_on_cpu(monkeypatch):
+    monkeypatch.setattr(server.settings, "engine", "gigaam")
+    monkeypatch.setattr(server.settings, "gigaam_model", "v4_rnnt")
+    monkeypatch.setattr(server.settings, "device", "cuda")
+    builds = []
+
+    def build(name, device, compute_type):
+        builds.append((name, device, compute_type))
+        if device == "cuda":
+            raise RuntimeError("CUDA out of memory")
+        return object()
+
+    monkeypatch.setattr(server, "_build_model", build)
+    server._load_model_sync()
+    assert builds == [("v4_rnnt", "cuda", "float16"), ("v4_rnnt", "cpu", "float32")]
+    assert server.model_cpu_fallback
 
 
 def test_unknown_engine_falls_back_to_whisper():
@@ -130,14 +213,11 @@ def test_gigaam_without_its_packages_says_what_to_install(monkeypatch):
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", no_gigaam)
-    from whisper_server.gigaam_engine import GigaAmModel
-
     with pytest.raises(RuntimeError, match="--extra gigaam"):
         GigaAmModel("v3_e2e_rnnt", "cpu")
 
 
 def test_the_flash_attn_import_error_does_not_pin_the_frames_that_imported_it(monkeypatch):
-    import sys
     import types
 
     try:
@@ -218,7 +298,7 @@ def test_of_the_second_look_only_words_in_the_silence_of_the_first_are_kept():
 
 def test_quiet_speech_setting_reaches_the_engine(monkeypatch):
     built: list[dict[str, Any]] = []
-    monkeypatch.setattr("whisper_server.gigaam_engine.GigaAmModel", lambda *args, **kwargs: built.append(kwargs))
+    monkeypatch.setattr("asr_api.gigaam_engine.GigaAmModel", lambda *args, **kwargs: built.append(kwargs))
     monkeypatch.setattr(server.settings, "engine", "gigaam")
     monkeypatch.setattr(server.settings, "gigaam_quiet_speech", False)
 

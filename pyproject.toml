@@ -1,7 +1,7 @@
 [project]
-name = "whisper-server"
+name = "asr-api"
 version = "0.1.0"
-description = "OpenAI-compatible speech-to-text server: faster-whisper or GigaAM-v3, CPU or GPU"
+description = "OpenAI-compatible speech-to-text server: faster-whisper, GigaAM v3 or v4, CPU or GPU"
 readme = "README.md"
 requires-python = ">=3.13"
 authors = [{ name = "the80hz", email = "dnl.vlgv@mail.ru" }]
@@ -22,8 +22,7 @@ gpu = [
     "nvidia-cublas-cu12>=12.4.0; sys_platform == 'linux'",
 ]
 
-# GigaAM-v3 as a second engine (ENGINE=gigaam). v3 with word timestamps is not on PyPI, so
-# the package comes from a pinned commit; it brings torch with its own CUDA libraries.
+# The pinned GigaAM package supports both v3 and v4 with word timestamps.
 gigaam = [
     "gigaam",
     "torch>=2.6",
@@ -42,10 +41,10 @@ gigaam-cpu = [
 ]
 
 [project.scripts]
-whisper-server = "whisper_server.server:main"
+asr-api = "asr_api.server:main"
 
 [project.urls]
-Homepage = "https://github.com/the80hz/whisper-server"
+Homepage = "https://github.com/the80hz/asr-api"
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]
@@ -60,8 +59,13 @@ where = ["src"]
 [dependency-groups]
 dev = [
   "ruff>=0.8.2",
-  "pytest>=8.3.4"
+  "pytest>=8.3.4",
+  "pyright>=1.1.400",
 ]
+
+[tool.pyright]
+include = ["src"]
+typeCheckingMode = "strict"
 
 [tool.ruff]
 line-length = 120
@@ -72,7 +76,7 @@ line-length = 120
 conflicts = [[{ extra = "gpu" }, { extra = "gigaam" }, { extra = "gigaam-cpu" }]]
 
 [tool.uv.sources]
-gigaam = { git = "https://github.com/salute-developers/GigaAM", rev = "7447938d791c4f3e643386ee22c33777004293a5" }
+gigaam = { git = "https://github.com/salute-developers/GigaAM", rev = "323ca6982c2238f9a7dd728e769dce09e1bcb908" }
 torch = [{ index = "pytorch-cpu", extra = "gigaam-cpu", marker = "sys_platform == 'linux'" }]
 torchaudio = [{ index = "pytorch-cpu", extra = "gigaam-cpu", marker = "sys_platform == 'linux'" }]
 

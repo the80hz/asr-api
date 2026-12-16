@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-from whisper_server import server
+from asr_api import server
 
 
 class StubModel:

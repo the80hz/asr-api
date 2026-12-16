@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 import pytest
 
-from whisper_server import server
-from whisper_server.config import Settings
+from asr_api import server
+from asr_api.config import Settings
 
 
 def _result():

@@ -1,16 +1,16 @@
-"""GigaAM-v3 (MIT, Salute Devices) behind the `transcribe()` of faster-whisper.
+"""GigaAM v3 and v4 behind the `transcribe()` interface of faster-whisper.
 
 The server talks to its model through `WhisperModel.transcribe(audio, **options)`, which
 returns segments with words and an info object. This class answers the same call, so the
 queue, the workers, the channel split and every response format work with either engine.
 
-The model takes up to 25 s of audio at once. Silero VAD finds speech, `plan_chunks` merges
+Silero VAD finds speech, `plan_chunks` merges
 it into chunks of at most `max_chunk` seconds cut at pauses, the chunks go through the
 model in batches straight from memory, and each chunk is then split into phrases at the
 pauses between its words: a segment is a phrase and not 20 s of speech.
 
 GigaAM has no text input: `hotwords`, `initial_prompt` and the decoding options of Whisper
-are accepted and ignored. Russian is the only language.
+are accepted and ignored. v4 recognises Russian and English without language hints.
 
 The packages are an optional extra (`uv sync --extra gigaam`); nothing here is imported
 until the engine is built.
@@ -19,6 +19,7 @@ until the engine is built.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from importlib import import_module
 import logging
 from pathlib import Path
 import threading
@@ -29,7 +30,7 @@ import numpy as np
 from .audio import SAMPLE_RATE
 from .chunking import MAX_CHUNK, Span, plan_chunks
 
-logger = logging.getLogger("whisper-api.gigaam")
+logger = logging.getLogger("asr-api.gigaam")
 
 PAUSE = 0.5
 """Seconds of silence between two words that end a phrase."""
@@ -39,7 +40,6 @@ LEVEL_WINDOW_S = 0.5
 """The stretch of sound brought to one loudness for the second look of the speech detector."""
 QUIET_THRESHOLD = 0.3
 """Speech probability that counts as speech in that second look (the detector's own is 0.5)."""
-LANGUAGE = "ru"
 # A dialogue dash comes out of the model as a word of its own.
 NOT_A_WORD = "—–- "
 
@@ -68,8 +68,7 @@ class Segment:
 @dataclass(frozen=True, slots=True)
 class Info:
     duration: float
-    language: str = LANGUAGE
-    language_probability: float = 1.0
+    language: str | None = "ru"
 
 
 def split_at_pauses(words: list[Word]) -> list[list[Word]]:
@@ -156,12 +155,14 @@ class GigaAmModel:
     ) -> None:
         try:
             import gigaam
-            import torch
+
+            torch = import_module("torch")
+            self._silero = import_module("silero_vad")
         except ImportError as error:
             raise RuntimeError("ENGINE=gigaam needs the optional packages: uv sync --extra gigaam") from error
         _drop_flash_import_error()
-        if max_chunk >= 25.0:
-            raise ValueError("max_chunk must stay below 25 s, the limit of the model")
+        if max_chunk > 30.0:
+            raise ValueError("max_chunk must not exceed 30 s")
         self._torch = torch
         self._device = torch.device(device)
         self._batch_size = max(1, batch_size)
@@ -169,28 +170,37 @@ class GigaAmModel:
         self._quiet_speech = quiet_speech
         root = Path(download_root).expanduser() if download_root else Path.home() / ".cache" / "gigaam"
         root.mkdir(parents=True, exist_ok=True)
-        self._asr: Any = gigaam.load_model(name, device=self._device, download_root=str(root))
+        asr = gigaam.load_model(name, device=self._device, download_root=str(root))
+        # v4 has two heads but no language classifier. Decode only the formatted
+        # result: the raw pass would also run an entire RNN-T decoding loop.
+        if isinstance(asr, gigaam.GigaAMDualASR):
+            self._head = asr.heads["e2e"]
+            self._decoding = asr.decodings["e2e"]
+            self._language = None
+        elif isinstance(asr, gigaam.GigaAMASR):
+            self._head = asr.head
+            self._decoding = asr.decoding
+            self._language = "ru"
+        else:
+            raise ValueError(f"GIGAAM_MODEL={name!r} is not a speech recognition model")
+        self._asr = asr
         # Silero VAD keeps a recurrent state between calls, so every thread has its own.
         self._vads = threading.local()
 
     def transcribe(self, audio: str | np.ndarray, **_options: Any) -> tuple[Iterator[Segment], Info]:
         waveform = _load(audio)
         duration = len(waveform) / SAMPLE_RATE
-        return iter(self._segments(waveform, duration)), Info(duration=duration)
+        return iter(self._segments(waveform, duration)), Info(duration=duration, language=self._language)
 
     def _vad(self) -> Any:
         if not hasattr(self._vads, "model"):
-            from silero_vad import load_silero_vad
-
-            self._vads.model = load_silero_vad()
+            self._vads.model = self._silero.load_silero_vad()
         return self._vads.model
 
     def _segments(self, waveform: np.ndarray, duration: float) -> list[Segment]:
-        from silero_vad import get_speech_timestamps
-
         if not len(waveform):
             return []
-        spans = self._speech(waveform, get_speech_timestamps, threshold=None)
+        spans = self._speech(waveform, threshold=None)
         chunks = plan_chunks(spans, duration=duration, max_chunk=self._max_chunk)
         segments = self._phrases(waveform, chunks)
         if self._quiet_speech:
@@ -200,7 +210,7 @@ class GigaAmModel:
             # loud voice. The speech of the second look is recognised as chunks of its own,
             # and only the words that fall where the first look left silence are kept:
             # nothing of the first look changes or doubles.
-            quiet = self._speech(levelled(waveform), get_speech_timestamps, threshold=QUIET_THRESHOLD)
+            quiet = self._speech(levelled(waveform), threshold=QUIET_THRESHOLD)
             extra = plan_chunks(quiet, duration=duration, max_chunk=self._max_chunk)
             heard = [(word.start, word.end) for segment in segments for word in segment.words]
             for segment in self._phrases(waveform, extra):
@@ -214,9 +224,9 @@ class GigaAmModel:
                 segments.extend(phrases_of_chunk(words, offset=start))
         return segments
 
-    def _speech(self, waveform: np.ndarray, detect: Any, *, threshold: float | None) -> list[Span]:
+    def _speech(self, waveform: np.ndarray, *, threshold: float | None) -> list[Span]:
         options = {} if threshold is None else {"threshold": threshold}
-        found = detect(
+        found = self._silero.get_speech_timestamps(
             self._torch.from_numpy(waveform), self._vad(), sampling_rate=SAMPLE_RATE, return_seconds=True, **options
         )
         return [(float(s["start"]), float(s["end"])) for s in found]
@@ -233,9 +243,12 @@ class GigaAmModel:
         for row, piece in enumerate(pieces):
             padded[row, : len(piece)] = piece
         with torch.inference_mode():
-            wav = torch.from_numpy(padded).to(self._device).to(self._asr._dtype)
+            # The preprocessor always takes float32. GigaAM handles the encoder dtype.
+            wav = torch.from_numpy(padded).to(self._device)
             encoded, encoded_len = self._asr.forward(wav, lengths)
-            decoded = self._asr._decode(encoded, encoded_len, lengths, True)
+            decoded = self._asr._decode_head(
+                self._head, self._decoding, encoded, encoded_len, lengths, word_timestamps=True
+            )
         return [[(str(w.text), float(w.start), float(w.end)) for w in (words or [])] for _text, words in decoded]
 
 
@@ -249,9 +262,7 @@ def _drop_flash_import_error() -> None:
     on the GPU). Importing the module here and dropping the traceback breaks the chain.
     """
 
-    import gigaam.encoder
-
-    error = getattr(gigaam.encoder, "IMPORT_FLASH_ERR", None)
+    error = getattr(import_module("gigaam.encoder"), "IMPORT_FLASH_ERR", None)
     if isinstance(error, BaseException):
         error.__traceback__ = None
 

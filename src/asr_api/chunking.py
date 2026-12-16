@@ -7,7 +7,7 @@ import math
 Span = tuple[float, float]
 
 MAX_CHUNK = 24.0
-"""Seconds; GigaAM takes up to 25 s at once."""
+"""Keep both versions on the same 24 s windows, within GigaAM's 30 s limit."""
 
 
 def plan_chunks(speech: list[Span], *, duration: float, max_chunk: float = MAX_CHUNK, pad: float = 0.3) -> list[Span]:

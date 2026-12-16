@@ -1,39 +1,74 @@
-# CPU by default:  docker compose up -d
-# GPU:             docker compose -f compose.yml -f compose.gpu.yml up -d
-# GigaAM-v3 next to Whisper, on GIGAAM_PORT (3375): add `--profile gigaam` to either command.
+# CPU by default. Add -f compose.yml -f compose.gpu.yml for NVIDIA.
+# Enable either or both GigaAM services with --profile gigaam-v3 / --profile gigaam-v4.
+x-service: &service
+  env_file:
+    - path: .env
+      required: false
+  restart: unless-stopped
+
 services:
-  whisper-api:
-    image: ghcr.io/the80hz/whisper-api:latest
+  whisper:
+    <<: *service
+    container_name: asr_api_whisper
+    image: ghcr.io/the80hz/asr-api:whisper-cpu
     build:
       context: .
-      args:
-        VARIANT: cpu
-    env_file:
-      - .env
+      target: whisper-cpu
     volumes:
-      - ./logs:/app/logs
-      - ./model-cache:/root/.cache/huggingface
+      - ${WHISPER_LOG_DIR:-whisper_logs}:/app/logs
+      - ${WHISPER_CACHE_DIR:-whisper_cache}:/home/asr/.cache/huggingface
     ports:
       - "${PORT:-3373}:${PORT:-3373}"
-    restart: unless-stopped
     environment:
       PORT: "${PORT:-3373}"
+      ENGINE: whisper
 
-  gigaam:
-    profiles: [gigaam]
-    image: ghcr.io/the80hz/whisper-api:gigaam-cpu
+  gigaam-v3:
+    <<: *service
+    profiles: [gigaam-v3, gigaam]
+    container_name: asr_api_gigaam_v3
+    image: ghcr.io/the80hz/asr-api:gigaam-v3-cpu
     build:
       context: .
-      args:
-        VARIANT: gigaam-cpu
-    env_file:
-      - .env
+      target: gigaam-v3-cpu
     volumes:
-      - ./logs/gigaam:/app/logs
-      - ./model-cache/gigaam:/root/.cache/gigaam
+      - ${GIGAAM_V3_LOG_DIR:-gigaam_v3_logs}:/app/logs
+      - ${GIGAAM_V3_CACHE_DIR:-gigaam_v3_cache}:/home/asr/.cache/gigaam
     ports:
-      - "${GIGAAM_PORT:-3375}:${GIGAAM_PORT:-3375}"
-    restart: unless-stopped
+      - "${GIGAAM_V3_PORT:-${GIGAAM_PORT:-3375}}:${GIGAAM_V3_PORT:-${GIGAAM_PORT:-3375}}"
     environment:
-      PORT: "${GIGAAM_PORT:-3375}"
+      PORT: "${GIGAAM_V3_PORT:-${GIGAAM_PORT:-3375}}"
       ENGINE: gigaam
+      GIGAAM_MODEL: "${GIGAAM_V3_MODEL:-v3_e2e_rnnt}"
+
+  gigaam-v4:
+    <<: *service
+    profiles: [gigaam-v4]
+    container_name: asr_api_gigaam_v4
+    image: ghcr.io/the80hz/asr-api:gigaam-v4-cpu
+    build:
+      context: .
+      target: gigaam-v4-cpu
+    volumes:
+      - ${GIGAAM_V4_LOG_DIR:-gigaam_v4_logs}:/app/logs
+      - ${GIGAAM_V4_CACHE_DIR:-gigaam_v4_cache}:/home/asr/.cache/gigaam
+    ports:
+      - "${GIGAAM_V4_PORT:-3376}:${GIGAAM_V4_PORT:-3376}"
+    environment:
+      PORT: "${GIGAAM_V4_PORT:-3376}"
+      ENGINE: gigaam
+      GIGAAM_MODEL: "${GIGAAM_V4_MODEL:-v4_rnnt}"
+
+volumes:
+  whisper_logs:
+    name: asr_api_whisper_logs
+  whisper_cache:
+    name: asr_api_whisper_cache
+  gigaam_v3_logs:
+    name: asr_api_gigaam_v3_logs
+  gigaam_v3_cache:
+    name: asr_api_gigaam_v3_cache
+  gigaam_v4_logs:
+    name: asr_api_gigaam_v4_logs
+  gigaam_v4_cache:
+    name: asr_api_gigaam_v4_cache
