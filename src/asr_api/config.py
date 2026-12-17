@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     # Look for quiet speech with a second pass of the speech detector over the recording
     # brought to one loudness. Without it a quiet voice right after loud sound is skipped.
     gigaam_quiet_speech: bool = True
+    gigaam_short_wav: bool = False
+    gigaam_short_wav_pack: bool = False
     log_level: str = "INFO"
     device: str = "auto"
     compute_type: str = "int8"
@@ -118,6 +120,8 @@ class Settings(BaseSettings):
         "temperature_fallback",
         "health_wake_model",
         "gigaam_quiet_speech",
+        "gigaam_short_wav",
+        "gigaam_short_wav_pack",
         "cuda_oom_fallback_cpu",
         mode="before",
     )

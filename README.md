@@ -273,6 +273,8 @@ CPU на декодирование звука, поэтому число под
 | `GIGAAM_DOWNLOAD_ROOT` | пусто | каталог весов GigaAM; пусто — `~/.cache/gigaam` |
 | `GIGAAM_BATCH_SIZE` | `16` | кусков одной записи в одной пачке GigaAM |
 | `GIGAAM_QUIET_SPEECH` | `true` | второй проход детектора по выровненной громкости |
+| `GIGAAM_SHORT_WAV` | `false` | для `v4_rnnt` ускоряет короткие WAV всех клиентов этого экземпляра. Только стандартный заголовок 44 байта, PCM16 mono 16 кГц до 35 с в режиме `mix`. Читает PCM напрямую, использует Silero Sequence из silero-vad 6.2.3 и повторно использует результат GigaAM при совпадении границ обоих проходов. Другие форматы идут обычным путём |
+| `GIGAAM_SHORT_WAV_PACK` | `false` | при включённом `GIGAAM_SHORT_WAV` и `GIGAAM_BATCH_SIZE` от 2 объединяет в одну пачку два разных фрагмента одной короткой записи до 12 с. Изменение размера пачки может повлиять на распознанный текст и метки времени |
 | `DEVICE` | `auto` | `auto`, `cpu` или `cuda` |
 | `COMPUTE_TYPE` | `int8` | тип вычислений faster-whisper: `int8`, `int8_float16`, `float16` |
 | `CPU_THREADS` | `0` | потоки CPU faster-whisper; `0` — авто |

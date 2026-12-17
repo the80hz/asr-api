@@ -5,6 +5,7 @@ The model itself is not loaded: these parts are plain Python.
 
 from contextlib import nullcontext
 import sys
+import wave
 from types import SimpleNamespace
 from typing import Any
 
@@ -19,6 +20,7 @@ from asr_api.gigaam_engine import (
     GigaAmModel,
     Info,
     _drop_flash_import_error,
+    _short_pcm,
     batches,
     levelled,
     phrases_of_chunk,
@@ -90,7 +92,18 @@ def test_gigaam_engine_is_built_from_its_own_settings(monkeypatch):
 
     BUILD_MODEL("v3_e2e_rnnt", "cuda", "int8")
 
-    assert built == [(("v3_e2e_rnnt", "cuda"), {"download_root": "/models", "batch_size": 8, "quiet_speech": True})]
+    assert built == [
+        (
+            ("v3_e2e_rnnt", "cuda"),
+            {
+                "download_root": "/models",
+                "batch_size": 8,
+                "quiet_speech": True,
+                "short_wav": False,
+                "short_wav_pack": False,
+            },
+        )
+    ]
 
 
 @pytest.mark.parametrize(("name", "language"), [("v3_e2e_rnnt", "ru"), ("v4_rnnt", None)])
@@ -306,3 +319,135 @@ def test_quiet_speech_setting_reaches_the_engine(monkeypatch):
 
     assert built[0]["quiet_speech"] is False
     assert server.settings.__class__().gigaam_quiet_speech is True
+
+
+def test_short_pcm_checks_layout_and_length(tmp_path):
+    path = tmp_path / "voice.wav"
+    samples = np.array([-32768, -1, 0, 1, 32767], dtype="<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        w.writeframes(samples.tobytes())
+    assert np.array_equal(_short_pcm(str(path)), samples.astype(np.float32) / 32768.0)
+    good = path.read_bytes()
+    for bad in (b"", good[:-1], good + b"x", good[:36] + b"LIST" + good[40:]):
+        path.write_bytes(bad)
+        assert _short_pcm(str(path)) is None
+    for offset in (0, 4, 8, 12, 16, 20, 22, 24, 28, 32, 34, 36, 40):
+        wrong = bytearray(good)
+        wrong[offset] ^= 1
+        path.write_bytes(wrong)
+        assert _short_pcm(str(path)) is None
+
+
+@pytest.mark.parametrize(("fast", "same", "expected"), [(False, True, 2), (True, True, 1), (True, False, 2)])
+def test_unique_decodes_for_quiet_speech(fast, same, expected):
+    engine = object.__new__(GigaAmModel)
+    engine._quiet_speech = True
+    engine._short_wav_pack = False
+    engine._max_chunk = 24
+    calls = []
+
+    def speech(waveform, *, threshold):
+        return [(0.5, 1.0)] if threshold is None or same else [(1.3, 1.8)]
+
+    def phrases(waveform, chunks):
+        calls.append(chunks)
+        return phrases_of_chunk([("Hello", 0.1, 0.3)], offset=chunks[0][0])
+
+    engine._sequence_speech = engine._speech = speech
+    engine._phrases = phrases
+    segments = engine._segments(np.zeros(32000, dtype=np.float32), 2.0, fast=fast)
+    assert len(calls) == expected
+    assert len(segments) == (1 if same else 2)
+
+
+def test_short_wav_switch_is_opt_in(monkeypatch):
+    cfg = type(server.settings)
+    monkeypatch.delenv("GIGAAM_SHORT_WAV", raising=False)
+    assert not cfg(_env_file=None).gigaam_short_wav
+    monkeypatch.setenv("GIGAAM_SHORT_WAV", "true")
+    assert cfg(_env_file=None).gigaam_short_wav
+
+
+def test_short_wav_dispatch_and_fallback(monkeypatch, tmp_path):
+    path = tmp_path / "short.wav"
+    with wave.open(str(path), "wb") as w:
+        w.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        w.writeframes(bytes(32000))
+    seen = []
+
+    def record(waveform, duration, *, fast):
+        seen.append((fast, duration))
+        return []
+
+    engine = object.__new__(GigaAmModel)
+    engine._language = None
+    engine._segments = record
+    engine._short_wav = True
+    engine.transcribe(str(path))
+    engine.transcribe(np.zeros(8000, dtype=np.float32))
+    monkeypatch.setattr("asr_api.gigaam_engine._load", lambda audio: np.zeros(4000, dtype=np.float32))
+    engine._short_wav = False
+    engine.transcribe(str(path))
+    engine._short_wav = True
+    path.write_bytes(b"other codec")
+    engine.transcribe(str(path))
+    assert seen == [(True, 1.0), (False, 0.5), (False, 0.25), (False, 0.25)]
+
+
+def test_short_wav_sequence_reuses_thread_local_model(monkeypatch):
+    from threading import local
+
+    detector = object()
+    starts = []
+    thresholds = []
+
+    def make(**kwargs):
+        starts.append(kwargs)
+        return detector
+
+    def detect(audio, model, **kwargs):
+        assert model is detector
+        thresholds.append(kwargs.get("threshold"))
+        return [{"start": 0.1, "end": 0.8}]
+
+    monkeypatch.setitem(sys.modules, "silero_vad.sequence_vad", SimpleNamespace(get_speech_timestamps_sequence=detect))
+    engine = object.__new__(GigaAmModel)
+    engine._vads = local()
+    engine._silero = SimpleNamespace(load_silero_vad=make)
+    for t in (None, 0.3):
+        assert engine._sequence_speech(np.zeros(16000, dtype=np.float32), threshold=t) == [(0.1, 0.8)]
+    assert starts == [{"sequence": True, "sampling_rate": 16000}]
+    assert thresholds == [None, 0.3]
+
+
+@pytest.mark.parametrize(
+    ("pack", "size", "duration", "same", "calls"),
+    [
+        (True, 16, 3.0, False, [2]),
+        (True, 16, 3.0, True, [1]),
+        (False, 16, 3.0, False, [1, 1]),
+        (True, 1, 3.0, False, [1, 1]),
+        (True, 16, 12.0, False, [1, 1]),
+    ],
+)
+def test_pack_short_wav_preserves_quiet_offset(pack, size, duration, same, calls):
+    engine = object.__new__(GigaAmModel)
+    engine._quiet_speech = True
+    engine._max_chunk = 24
+    engine._short_wav_pack = pack
+    engine._batch_size = size
+    seen = []
+
+    def speech(waveform, *, threshold):
+        return [(0.5, 1.0)] if threshold is None or same else [(1.7, 2.1)]
+
+    def recognise(waveform, batch):
+        seen.append(len(batch))
+        return [[("Hello", 0.3, 0.6)] for span in batch]
+
+    engine._sequence_speech = speech
+    engine._recognise = recognise
+    segments = engine._segments(np.zeros(int(16000 * duration), dtype=np.float32), duration, fast=True)
+    assert seen == calls
+    assert [seg.start for seg in segments] == pytest.approx([0.55] if same else [0.55, 1.7])

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from importlib import import_module
 import logging
 from pathlib import Path
+import struct
 import threading
 from typing import Any, Iterator
 
@@ -152,6 +153,8 @@ class GigaAmModel:
         batch_size: int = 16,
         max_chunk: float = MAX_CHUNK,
         quiet_speech: bool = True,
+        short_wav: bool = False,
+        short_wav_pack: bool = False,
     ) -> None:
         try:
             import gigaam
@@ -168,6 +171,8 @@ class GigaAmModel:
         self._batch_size = max(1, batch_size)
         self._max_chunk = max_chunk
         self._quiet_speech = quiet_speech
+        self._short_wav = short_wav and name == "v4_rnnt"
+        self._short_wav_pack = short_wav_pack
         root = Path(download_root).expanduser() if download_root else Path.home() / ".cache" / "gigaam"
         root.mkdir(parents=True, exist_ok=True)
         asr = gigaam.load_model(name, device=self._device, download_root=str(root))
@@ -188,21 +193,34 @@ class GigaAmModel:
         self._vads = threading.local()
 
     def transcribe(self, audio: str | np.ndarray, **_options: Any) -> tuple[Iterator[Segment], Info]:
-        waveform = _load(audio)
+        pcm = _short_pcm(audio) if self._short_wav and isinstance(audio, str) else None
+        waveform = _load(audio) if pcm is None else pcm
         duration = len(waveform) / SAMPLE_RATE
-        return iter(self._segments(waveform, duration)), Info(duration=duration, language=self._language)
+        return iter(self._segments(waveform, duration, fast=pcm is not None)), Info(
+            duration=duration, language=self._language
+        )
 
     def _vad(self) -> Any:
         if not hasattr(self._vads, "model"):
             self._vads.model = self._silero.load_silero_vad()
         return self._vads.model
 
-    def _segments(self, waveform: np.ndarray, duration: float) -> list[Segment]:
+    def _sequence_speech(self, waveform: np.ndarray, *, threshold: float | None) -> list[Span]:
+        if not hasattr(self._vads, "sequence_model"):
+            self._vads.sequence_model = self._silero.load_silero_vad(sequence=True, sampling_rate=SAMPLE_RATE)
+        detect = import_module("silero_vad.sequence_vad").get_speech_timestamps_sequence
+        options = {} if threshold is None else {"threshold": threshold}
+        found = detect(waveform, self._vads.sequence_model, sampling_rate=SAMPLE_RATE, return_seconds=True, **options)
+        return [(float(s["start"]), float(s["end"])) for s in found]
+
+    def _segments(self, waveform: np.ndarray, duration: float, *, fast: bool = False) -> list[Segment]:
         if not len(waveform):
             return []
-        spans = self._speech(waveform, threshold=None)
+        speech = self._sequence_speech if fast else self._speech
+        spans = speech(waveform, threshold=None)
         chunks = plan_chunks(spans, duration=duration, max_chunk=self._max_chunk)
-        segments = self._phrases(waveform, chunks)
+        combine = fast and self._quiet_speech and duration < 12 and self._short_wav_pack and self._batch_size >= 2
+        segments = [] if combine else self._phrases(waveform, chunks)
         if self._quiet_speech:
             # A second look at the same recording with every moment brought to one loudness:
             # the detector misses a quiet voice next to a loud one (an operator answering
@@ -210,10 +228,20 @@ class GigaAmModel:
             # loud voice. The speech of the second look is recognised as chunks of its own,
             # and only the words that fall where the first look left silence are kept:
             # nothing of the first look changes or doubles.
-            quiet = self._speech(levelled(waveform), threshold=QUIET_THRESHOLD)
+            quiet = speech(levelled(waveform), threshold=QUIET_THRESHOLD)
             extra = plan_chunks(quiet, duration=duration, max_chunk=self._max_chunk)
+            if combine and len(chunks) == len(extra) == 1 and chunks != extra:
+                # The two views of this utterance share one encoder call. Keep their original offsets.
+                primary, secondary = self._recognise(waveform, [chunks[0], extra[0]])
+                segments = phrases_of_chunk(primary, offset=chunks[0][0])
+                second = phrases_of_chunk(secondary, offset=extra[0][0])
+            else:
+                if combine:
+                    segments = self._phrases(waveform, chunks)
+                # Equal boundaries refer to the very same unmodified samples in both passes.
+                second = list(segments) if fast and extra == chunks else self._phrases(waveform, extra)
             heard = [(word.start, word.end) for segment in segments for word in segment.words]
-            for segment in self._phrases(waveform, extra):
+            for segment in second:
                 segments.extend(unheard(segment, heard))
         return sorted(segments, key=lambda segment: (segment.start, segment.end))
 
@@ -265,6 +293,38 @@ def _drop_flash_import_error() -> None:
     error = getattr(import_module("gigaam.encoder"), "IMPORT_FLASH_ERR", None)
     if isinstance(error, BaseException):
         error.__traceback__ = None
+
+
+def _short_pcm(path: str) -> np.ndarray | None:
+    """Accept only the exact short PCM WAV layout emitted by the station bridge."""
+    with open(path, "rb") as source:
+        header = source.read(44)
+        if len(header) != 44:
+            return None
+        size = int.from_bytes(header[40:44], "little")
+        if not 0 < size <= SAMPLE_RATE * 2 * 35 or size % 2:
+            return None
+        expected = struct.pack(
+            "<4sI8sIHHIIHH4sI",
+            b"RIFF",
+            size + 36,
+            b"WAVEfmt ",
+            16,
+            1,
+            1,
+            SAMPLE_RATE,
+            SAMPLE_RATE * 2,
+            2,
+            16,
+            b"data",
+            size,
+        )
+        if header != expected:
+            return None
+        data = source.read(size + 1)
+        if len(data) != size:
+            return None
+        return np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
 
 
 def _load(audio: str | np.ndarray) -> np.ndarray:
