@@ -7,6 +7,7 @@ from contextlib import nullcontext
 import sys
 import wave
 from types import SimpleNamespace
+from queue import SimpleQueue
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -21,6 +22,7 @@ from asr_api.gigaam_engine import (
     Info,
     _drop_flash_import_error,
     _short_pcm,
+    _torch_threads,
     batches,
     levelled,
     phrases_of_chunk,
@@ -101,6 +103,7 @@ def test_gigaam_engine_is_built_from_its_own_settings(monkeypatch):
                 "quiet_speech": True,
                 "short_wav": False,
                 "short_wav_pack": False,
+                "cpu_threads": 0,
             },
         )
     ]
@@ -169,7 +172,11 @@ def test_gigaam_batch_decodes_only_formatted_words_and_keeps_offsets(monkeypatch
         assert model_name == name and device == "cpu" and download_root == str(tmp_path)
         return Dual() if name == "v4_rnnt" else Single()
 
+    threads = [4]
+    _torch_threads.cache_clear()
     torch = SimpleNamespace(
+        get_num_threads=lambda: threads[-1],
+        set_num_threads=threads.append,
         device=str,
         inference_mode=nullcontext,
         tensor=lambda x, device: x,
@@ -191,6 +198,44 @@ def test_gigaam_batch_decodes_only_formatted_words_and_keeps_offsets(monkeypatch
     assert info.language == language
     assert only.text == " Hello!"
     assert (only.start, only.end) == pytest.approx((25.8, 26.1))
+    # The model gets the threads torch had at first, and the speech detector is back to one.
+    assert threads == [4, 4, 1]
+    _torch_threads.cache_clear()
+
+
+@pytest.mark.parametrize(("device", "setting", "expected"), [("cpu", 0, 8), ("cpu", 3, 3), ("cuda", 3, 1)])
+def test_only_the_model_on_cpu_gets_several_threads(monkeypatch, tmp_path, device, setting, expected):
+    class Asr:
+        head = decoding = None
+
+    threads = [8]
+    torch = SimpleNamespace(get_num_threads=lambda: threads[-1], set_num_threads=threads.append, device=str)
+    package = SimpleNamespace(load_model=lambda *_, **__: Asr(), GigaAMASR=Asr, GigaAMDualASR=type("Dual", (), {}))
+    monkeypatch.setitem(sys.modules, "gigaam", package)
+    monkeypatch.setitem(sys.modules, "gigaam.encoder", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "silero_vad", SimpleNamespace(load_silero_vad=object))
+    _torch_threads.cache_clear()
+    try:
+        GigaAmModel("v3_e2e_rnnt", device, download_root=str(tmp_path))
+        threads.append(1)  # what importing silero_vad does; a reload must not take it for the default
+        model = GigaAmModel("v3_e2e_rnnt", device, download_root=str(tmp_path), cpu_threads=setting)
+    finally:
+        _torch_threads.cache_clear()
+    assert model._threads == expected
+    with model._model_threads():
+        assert threads[-1] == expected
+    assert threads[-1] == 1
+
+
+def test_concurrent_calls_get_their_own_speech_detector_and_later_ones_reuse_it():
+    engine = object.__new__(GigaAmModel)
+    engine._vads = SimpleQueue()
+    engine._silero = SimpleNamespace(load_silero_vad=object)
+    with engine._vad() as first, engine._vad() as second:
+        assert first is not second
+    with engine._vad() as again:
+        assert again in (first, second)
 
 
 def test_v4_oom_keeps_the_same_model_on_cpu(monkeypatch):
@@ -395,16 +440,9 @@ def test_short_wav_dispatch_and_fallback(monkeypatch, tmp_path):
     assert seen == [(True, 1.0), (False, 0.5), (False, 0.25), (False, 0.25)]
 
 
-def test_short_wav_sequence_reuses_thread_local_model(monkeypatch):
-    from threading import local
-
+def test_short_wav_sequence_uses_the_shared_detector(monkeypatch):
     detector = object()
-    starts = []
     thresholds = []
-
-    def make(**kwargs):
-        starts.append(kwargs)
-        return detector
 
     def detect(audio, model, **kwargs):
         assert model is detector
@@ -413,11 +451,9 @@ def test_short_wav_sequence_reuses_thread_local_model(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "silero_vad.sequence_vad", SimpleNamespace(get_speech_timestamps_sequence=detect))
     engine = object.__new__(GigaAmModel)
-    engine._vads = local()
-    engine._silero = SimpleNamespace(load_silero_vad=make)
+    engine._sequence_vad = detector
     for t in (None, 0.3):
         assert engine._sequence_speech(np.zeros(16000, dtype=np.float32), threshold=t) == [(0.1, 0.8)]
-    assert starts == [{"sequence": True, "sampling_rate": 16000}]
     assert thresholds == [None, 0.3]
 
 

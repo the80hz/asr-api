@@ -18,13 +18,15 @@ until the engine is built.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cache
 from importlib import import_module
 import logging
 from pathlib import Path
+from queue import Empty, SimpleQueue
 import struct
-import threading
-from typing import Any, Iterator
+from typing import Any, Generator, Iterator
 
 import numpy as np
 
@@ -155,11 +157,14 @@ class GigaAmModel:
         quiet_speech: bool = True,
         short_wav: bool = False,
         short_wav_pack: bool = False,
+        cpu_threads: int = 0,
     ) -> None:
         try:
+            torch = import_module("torch")
+            # Asked before silero_vad is imported: that import leaves torch with one thread.
+            available = _torch_threads()
             import gigaam
 
-            torch = import_module("torch")
             self._silero = import_module("silero_vad")
         except ImportError as error:
             raise RuntimeError("ENGINE=gigaam needs the optional packages: uv sync --extra gigaam") from error
@@ -168,6 +173,8 @@ class GigaAmModel:
             raise ValueError("max_chunk must not exceed 30 s")
         self._torch = torch
         self._device = torch.device(device)
+        # Only the model on CPU gains from more threads. The speech detector gets slower with them.
+        self._threads = (cpu_threads or available) if device == "cpu" else 1
         self._batch_size = max(1, batch_size)
         self._max_chunk = max_chunk
         self._quiet_speech = quiet_speech
@@ -189,8 +196,14 @@ class GigaAmModel:
         else:
             raise ValueError(f"GIGAAM_MODEL={name!r} is not a speech recognition model")
         self._asr = asr
-        # Silero VAD keeps a recurrent state between calls, so every thread has its own.
-        self._vads = threading.local()
+        # Silero VAD keeps a recurrent state between calls, so concurrent calls need one each.
+        # They are pooled and not bound to threads: the server's idle threads end after 10 s.
+        self._vads: SimpleQueue[Any] = SimpleQueue()
+        self._vads.put(self._silero.load_silero_vad())
+        # The sequence variant passes its state explicitly, so all threads share one.
+        self._sequence_vad: Any = None
+        if self._short_wav:
+            self._sequence_vad = self._silero.load_silero_vad(sequence=True, sampling_rate=SAMPLE_RATE)
 
     def transcribe(self, audio: str | np.ndarray, **_options: Any) -> tuple[Iterator[Segment], Info]:
         pcm = _short_pcm(audio) if self._short_wav and isinstance(audio, str) else None
@@ -200,17 +213,32 @@ class GigaAmModel:
             duration=duration, language=self._language
         )
 
-    def _vad(self) -> Any:
-        if not hasattr(self._vads, "model"):
-            self._vads.model = self._silero.load_silero_vad()
-        return self._vads.model
+    @contextmanager
+    def _vad(self) -> Generator[Any]:
+        try:
+            vad = self._vads.get_nowait()
+        except Empty:
+            vad = self._silero.load_silero_vad()
+        try:
+            yield vad
+        finally:
+            self._vads.put(vad)
+
+    @contextmanager
+    def _model_threads(self) -> Generator[None]:
+        if self._threads == 1:
+            yield
+            return
+        self._torch.set_num_threads(self._threads)
+        try:
+            yield
+        finally:
+            self._torch.set_num_threads(1)
 
     def _sequence_speech(self, waveform: np.ndarray, *, threshold: float | None) -> list[Span]:
-        if not hasattr(self._vads, "sequence_model"):
-            self._vads.sequence_model = self._silero.load_silero_vad(sequence=True, sampling_rate=SAMPLE_RATE)
         detect = import_module("silero_vad.sequence_vad").get_speech_timestamps_sequence
         options = {} if threshold is None else {"threshold": threshold}
-        found = detect(waveform, self._vads.sequence_model, sampling_rate=SAMPLE_RATE, return_seconds=True, **options)
+        found = detect(waveform, self._sequence_vad, sampling_rate=SAMPLE_RATE, return_seconds=True, **options)
         return [(float(s["start"]), float(s["end"])) for s in found]
 
     def _segments(self, waveform: np.ndarray, duration: float, *, fast: bool = False) -> list[Segment]:
@@ -254,9 +282,10 @@ class GigaAmModel:
 
     def _speech(self, waveform: np.ndarray, *, threshold: float | None) -> list[Span]:
         options = {} if threshold is None else {"threshold": threshold}
-        found = self._silero.get_speech_timestamps(
-            self._torch.from_numpy(waveform), self._vad(), sampling_rate=SAMPLE_RATE, return_seconds=True, **options
-        )
+        with self._vad() as vad:
+            found = self._silero.get_speech_timestamps(
+                self._torch.from_numpy(waveform), vad, sampling_rate=SAMPLE_RATE, return_seconds=True, **options
+            )
         return [(float(s["start"]), float(s["end"])) for s in found]
 
     def _recognise(
@@ -270,7 +299,7 @@ class GigaAmModel:
         padded = np.zeros((len(pieces), max(len(piece) for piece in pieces)), dtype=np.float32)
         for row, piece in enumerate(pieces):
             padded[row, : len(piece)] = piece
-        with torch.inference_mode():
+        with self._model_threads(), torch.inference_mode():
             # The preprocessor always takes float32. GigaAM handles the encoder dtype.
             wav = torch.from_numpy(padded).to(self._device)
             encoded, encoded_len = self._asr.forward(wav, lengths)
@@ -278,6 +307,13 @@ class GigaAmModel:
                 self._head, self._decoding, encoded, encoded_len, lengths, word_timestamps=True
             )
         return [[(str(w.text), float(w.start), float(w.end)) for w in (words or [])] for _text, words in decoded]
+
+
+@cache
+def _torch_threads() -> int:
+    """The thread count torch chose for this machine, remembered from the first load."""
+
+    return int(import_module("torch").get_num_threads())
 
 
 def _drop_flash_import_error() -> None:

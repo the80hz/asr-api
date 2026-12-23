@@ -11,6 +11,10 @@ from av.audio.resampler import AudioResampler
 SAMPLE_RATE = 16_000
 
 
+class NoAudioError(ValueError):
+    """The file is readable, but there is no audio stream in it."""
+
+
 @dataclass(frozen=True, slots=True)
 class AudioInfo:
     """What the container header says; either field is None when it is not there."""
@@ -25,6 +29,8 @@ def probe_audio(path: str) -> AudioInfo:
     duration: float | None = None
     channels: int | None = None
     with av.open(path) as container:
+        if not container.streams.audio:
+            raise NoAudioError(path)
         stream = container.streams.audio[0]
         if container.duration is not None:
             duration = float(container.duration) / av.time_base

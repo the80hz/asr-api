@@ -36,12 +36,13 @@ from fastapi import (
 )
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from av.error import InvalidDataError
 from faster_whisper import WhisperModel
 from faster_whisper.tokenizer import _LANGUAGE_CODES  # pyright: ignore[reportPrivateUsage]
 from pydantic import BeforeValidator
 from starlette.middleware.base import RequestResponseEndpoint
 
-from .audio import AudioInfo, decode_channels, probe_audio
+from .audio import AudioInfo, NoAudioError, decode_channels, probe_audio
 from .config import settings
 
 log_path = Path(settings.log_file).expanduser()
@@ -298,10 +299,12 @@ def _collect_segments(
 
 
 def _transcribe_file(job: TranscriptionJob) -> dict[str, Any]:
+    global transcriptions_done
     pairs, info, channels = _run_with_cuda_fallback(
         lambda instance: _collect_segments(instance, job),
         what=f"transcription of {job.filename}",
     )
+    transcriptions_done += 1
     segments = [segment for _, segment in pairs]
     text = "".join(segment.text for segment in segments)
     segment_details: list[dict[str, Any]] = []
@@ -461,7 +464,8 @@ def _check_auth(authorization: str | None = Header(default=None)) -> None:
     if not api_token:
         return
     scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not secrets.compare_digest(token, api_token):
+    # Bytes: compare_digest() refuses non-ASCII text. Starlette decodes headers as latin-1.
+    if scheme.lower() != "bearer" or not secrets.compare_digest(token.encode("latin-1"), api_token.encode()):
         raise HTTPException(
             status_code=401,
             detail="Missing or invalid bearer token",
@@ -520,7 +524,7 @@ async def _save_upload(file: UploadFile) -> str:
                 if total_bytes > max_bytes:
                     raise HTTPException(status_code=413, detail=_too_large_detail(max_bytes))
                 await run_in_threadpool(tmp_file.write, chunk)
-        except Exception:
+        except BaseException:  # a cancelled upload must not leave its file behind either
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(audio_path)
             raise
@@ -535,6 +539,8 @@ async def _inspect_audio(audio_path: str, *, filename: str) -> AudioInfo:
 
     try:
         info = await run_in_threadpool(probe_audio, audio_path)
+    except NoAudioError as exc:
+        raise HTTPException(status_code=400, detail=f"{filename} has no audio stream") from exc
     except Exception:  # noqa: BLE001 - the worker surfaces real decode failures
         logger.warning("Could not probe %s; using the default timeout", filename, exc_info=True)
         return AudioInfo(duration=None, channels=None)
@@ -605,7 +611,8 @@ async def _enqueue_transcription(
 
     wait_timeout = timeout_seconds or _wait_timeout(audio_info.duration)
     try:
-        result = await asyncio.wait_for(asyncio.shield(future), timeout=wait_timeout)
+        # The timeout cancels the future, which tells the worker to skip a job still in the queue.
+        result = await asyncio.wait_for(future, timeout=wait_timeout)
         result["queue_position_left"] = transcription_queue.qsize()
         return result
     except asyncio.TimeoutError as exc:
@@ -620,6 +627,9 @@ async def _transcription_worker() -> None:
         job = await transcription_queue.get()
         started = time.monotonic()
         try:
+            if job.future.cancelled():
+                logger.info("Skipped %s: its request timed out in the queue", job.filename)
+                continue
             result = await run_in_threadpool(_transcribe_file, job)
             result["processing_seconds"] = time.monotonic() - started
             if not job.future.done():
@@ -632,6 +642,11 @@ async def _transcription_worker() -> None:
                 result["processing_seconds"],
                 transcription_queue.qsize(),
             )
+        except InvalidDataError:
+            logger.warning("Could not decode %s: not an audio file, or a damaged one", job.filename)
+            if not job.future.done():
+                detail = f"Could not decode {job.filename}: not an audio file, or a damaged one"
+                job.future.set_exception(HTTPException(status_code=400, detail=detail))
         except Exception as exc:  # noqa: BLE001
             logger.exception("Transcription failed for %s", job.filename)
             if not job.future.done():
@@ -650,9 +665,9 @@ async def _startup_worker() -> None:
     except Exception:
         logger.exception("Failed to load ASR model at startup")
 
-    # Start idle watcher if enabled
+    # The watcher unloads an idle model and brings a resident one back from the CPU fallback.
     global model_watcher_task
-    if settings.model_unload_seconds and settings.model_unload_seconds > 0:
+    if settings.model_unload_seconds > 0 or settings.cuda_oom_fallback_cpu:
         model_watcher_task = asyncio.create_task(_model_idle_watcher())
 
 
@@ -669,6 +684,7 @@ async def _shutdown_worker() -> None:
         model_watcher_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await model_watcher_task
+        model_watcher_task = None
     try:
         await run_in_threadpool(lambda: _unload_model_sync(force=True))
     except Exception:
@@ -686,11 +702,17 @@ model: WhisperModel | None = None
 model_lock = threading.RLock()
 model_last_used: float = 0.0
 model_in_use: int = 0
+# Finished transcriptions: lets a health probe see that a recording ended while it ran.
+transcriptions_done: int = 0
 model_name: str = settings.gigaam_model if settings.engine == "gigaam" else settings.whisper_model
 model_device: str = settings.device
 model_compute_type: str = settings.compute_type
 model_cpu_fallback: bool = False
 model_watcher_task: asyncio.Task[None] | None = None
+
+# With MODEL_UNLOAD_SECONDS=0 the model never reloads by itself, so after a CUDA
+# out-of-memory fallback the watcher retries the GPU this often.
+GPU_RETRY_SECONDS = 300.0
 
 T = TypeVar("T")
 
@@ -795,7 +817,13 @@ def _build_model(name: str, device: str, compute_type: str) -> WhisperModel:
     if settings.engine == "gigaam":
         from .gigaam_engine import GigaAmModel
 
-        logger.info("Loading GigaAM model %s device=%s batch_size=%s", name, device, settings.gigaam_batch_size)
+        logger.info(
+            "Loading GigaAM model %s device=%s batch_size=%s cpu_threads=%s",
+            name,
+            device,
+            settings.gigaam_batch_size,
+            settings.cpu_threads,
+        )
         # It answers the same `transcribe()` call, which is all the server asks of a model.
         return cast(
             WhisperModel,
@@ -807,6 +835,7 @@ def _build_model(name: str, device: str, compute_type: str) -> WhisperModel:
                 quiet_speech=settings.gigaam_quiet_speech,
                 short_wav=settings.gigaam_short_wav,
                 short_wav_pack=settings.gigaam_short_wav_pack,
+                cpu_threads=settings.cpu_threads,
             ),
         )
     logger.info(
@@ -847,6 +876,18 @@ def _set_model(instance: WhisperModel, name: str, device: str, compute_type: str
     _update_model_last_used_sync()
 
 
+def _load_target() -> tuple[str, str, str]:
+    """Model, device and compute type that the settings ask for."""
+
+    device = _resolve_device()
+    if settings.engine == "gigaam":
+        # The GigaAM encoder uses fp16 on CUDA and fp32 on CPU (not CTranslate2 int8).
+        compute_type = "float16" if device == "cuda" else "float32"
+    else:
+        compute_type = _cpu_compute_type() if device == "cpu" else settings.compute_type
+    return _configured_model(), device, compute_type
+
+
 def _load_model_sync() -> WhisperModel:
     """Load the ASR model synchronously (safe to call from a thread).
 
@@ -860,14 +901,7 @@ def _load_model_sync() -> WhisperModel:
             _update_model_last_used_sync()
             return model
 
-        device = _resolve_device()
-        name = _configured_model()
-        if settings.engine == "gigaam":
-            # The GigaAM encoder uses fp16 on CUDA and fp32 on CPU (not CTranslate2 int8).
-            compute_type = "float16" if device == "cuda" else "float32"
-        else:
-            compute_type = _cpu_compute_type() if device == "cpu" else settings.compute_type
-
+        name, device, compute_type = _load_target()
         try:
             instance = _build_model(name, device, compute_type)
         except Exception as exc:
@@ -878,13 +912,16 @@ def _load_model_sync() -> WhisperModel:
                 "CUDA is out of memory; falling back to CPU inference with model=%s compute_type=%s (%s)",
                 name,
                 compute_type,
-                exc,
+                str(exc),
             )
-            instance = _build_model(name, "cpu", compute_type)
-            _set_model(instance, name, "cpu", compute_type, fallback=True)
+        else:
+            _set_model(instance, name, device, compute_type, fallback=False)
             return instance
 
-        _set_model(instance, name, device, compute_type, fallback=False)
+        # Outside `except`: until it ends, the traceback keeps the half-built model in VRAM.
+        _release_memory()
+        instance = _build_model(name, "cpu", compute_type)
+        _set_model(instance, name, "cpu", compute_type, fallback=True)
         return instance
 
 
@@ -892,11 +929,43 @@ def _reload_on_cpu_sync() -> WhisperModel:
     """Drop the current model and load the CPU fallback in its place."""
 
     with model_lock:
+        if model is not None and model_cpu_fallback:
+            # Another worker ran out of the same memory first and has already switched.
+            return model
         _unload_model_sync(force=True)
         name, compute_type = _cpu_fallback_target()
         instance = _build_model(name, "cpu", compute_type)
         _set_model(instance, name, "cpu", compute_type, fallback=True)
         return instance
+
+
+def _return_to_gpu_sync() -> bool:
+    """Replace a CPU fallback with the configured GPU model once the VRAM is free again.
+
+    The GPU model is built next to the CPU one, which keeps serving requests meanwhile.
+    """
+
+    current = model
+    if current is None or not model_cpu_fallback:
+        return False
+    name, device, compute_type = _load_target()
+    if device == "cpu":
+        return False
+    try:
+        instance = _build_model(name, device, compute_type)
+    except Exception as exc:
+        if not _is_cuda_oom(exc):
+            raise
+        logger.info("CUDA is still out of memory; staying on CPU")
+    else:
+        with model_lock:
+            if model is current:
+                _set_model(instance, name, device, compute_type, fallback=False)
+                logger.info("ASR model %s is back on %s after the CPU fallback", name, device)
+                return True
+        del instance
+    _release_memory()
+    return False
 
 
 @contextlib.contextmanager
@@ -922,15 +991,19 @@ def _run_with_cuda_fallback(run: Callable[[WhisperModel], T], *, what: str) -> T
     """
 
     with _model_in_use_guard():
-        instance = _load_model_sync()
+        with model_lock:
+            instance = _load_model_sync()
+            # Remembered here: another worker may switch the shared model while this one runs.
+            device = model_device
         try:
             return run(instance)
         except Exception as exc:
-            if not (settings.cuda_oom_fallback_cpu and model_device != "cpu" and _is_cuda_oom(exc)):
+            if not (settings.cuda_oom_fallback_cpu and device != "cpu" and _is_cuda_oom(exc)):
                 raise
-            logger.warning("CUDA is out of memory during %s; retrying on CPU (%s)", what, exc)
-            instance = _reload_on_cpu_sync()
-            return run(instance)
+            logger.warning("CUDA is out of memory during %s; retrying on CPU (%s)", what, str(exc))
+        # Outside `except`, and without `instance`: either would keep the GPU model in VRAM.
+        del instance
+        return run(_reload_on_cpu_sync())
 
 
 def _unload_model_sync(*, force: bool = False) -> bool:
@@ -948,8 +1021,13 @@ def _unload_model_sync(*, force: bool = False) -> bool:
             model_device,
         )
         model = None
+    _release_memory()
+    return True
 
-    # Best-effort garbage collection and CUDA cache clear
+
+def _release_memory() -> None:
+    """Best-effort garbage collection and CUDA cache clear."""
+
     try:
         import gc
 
@@ -964,14 +1042,19 @@ def _unload_model_sync(*, force: bool = False) -> bool:
     except Exception:
         # torch may not be installed in some environments
         pass
-    return True
 
 
 async def _model_idle_watcher() -> None:
-    """Background task: unload model after configured idle timeout."""
+    """Background task: unload an idle model, or return a resident one to the GPU."""
     poll_interval = 5.0
+    next_gpu_retry = time.monotonic() + GPU_RETRY_SECONDS
     while True:
         try:
+            if settings.model_unload_seconds <= 0 and time.monotonic() >= next_gpu_retry:
+                try:
+                    await run_in_threadpool(_return_to_gpu_sync)
+                finally:
+                    next_gpu_retry = time.monotonic() + GPU_RETRY_SECONDS
             if model is not None and settings.model_unload_seconds and settings.model_unload_seconds > 0:
                 idle = time.monotonic() - model_last_used
                 if idle >= settings.model_unload_seconds:
@@ -1034,6 +1117,7 @@ async def health(
     probe: dict[str, float | str | int]
     if was_loaded or wake or settings.health_wake_model:
         idle_before = model_last_used
+        done_before = transcriptions_done
         try:
             probe = await run_in_threadpool(_run_probe)
             status = "ok"
@@ -1041,7 +1125,7 @@ async def health(
             logger.exception("Health probe failed")
             probe = {"probe_error": str(exc)}
             status = "error"
-        if was_loaded:
+        if was_loaded and transcriptions_done == done_before:
             # A probe of an already-loaded model must not postpone its unload.
             _restore_model_last_used(idle_before)
     else:

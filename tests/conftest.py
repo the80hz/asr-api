@@ -26,6 +26,7 @@ def reset_server_state(monkeypatch):
     server.model_in_use = 0
     server.model_last_used = 0.0
     server.model_cpu_fallback = False
+    server.transcriptions_done = 0
     server.model_name = server.settings.whisper_model
     server.model_device = server.settings.device
     server.model_compute_type = server.settings.compute_type

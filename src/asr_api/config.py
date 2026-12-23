@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     no_speech_threshold: float = 0.6
     temperature_fallback: bool = True
     hallucination_silence_threshold: float = 1.0
+    # CPU threads of faster-whisper and of GigaAM on CPU. 0 leaves the choice to the library.
     cpu_threads: int = 0
     # If >0, automatically unload the model after this many seconds of idle time.
     # Set to 0 to disable automatic unload.
@@ -139,6 +140,8 @@ class Settings(BaseSettings):
     @field_validator(
         "port",
         "queue_max_size",
+        "gigaam_batch_size",
+        "transcribe_workers",
         mode="before",
     )
     @classmethod
