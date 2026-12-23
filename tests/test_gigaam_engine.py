@@ -215,6 +215,7 @@ def test_only_the_model_on_cpu_gets_several_threads(monkeypatch, tmp_path, devic
     monkeypatch.setitem(sys.modules, "gigaam.encoder", SimpleNamespace())
     monkeypatch.setitem(sys.modules, "torch", torch)
     monkeypatch.setitem(sys.modules, "silero_vad", SimpleNamespace(load_silero_vad=object))
+    monkeypatch.setattr(GigaAmModel, "_warm_up", lambda _self: None)
     _torch_threads.cache_clear()
     try:
         GigaAmModel("v3_e2e_rnnt", device, download_root=str(tmp_path))
@@ -226,6 +227,36 @@ def test_only_the_model_on_cpu_gets_several_threads(monkeypatch, tmp_path, devic
     with model._model_threads():
         assert threads[-1] == expected
     assert threads[-1] == 1
+
+
+@pytest.mark.parametrize(
+    ("device", "batch_size", "expected"), [("cuda", 16, [1, 2]), ("cuda", 1, [1]), ("cpu", 16, [])]
+)
+def test_a_model_on_the_gpu_is_warmed_up_while_it_loads(monkeypatch, tmp_path, device, batch_size, expected):
+    class Asr:
+        head = decoding = None
+
+    seen: list[int] = []
+
+    def recognise(_self: GigaAmModel, waveform: np.ndarray, batch: list[tuple[float, float]]):
+        assert waveform.dtype == np.float32 and waveform.any()
+        assert all(end * 16000 <= len(waveform) for _start, end in batch)
+        seen.append(len(batch))
+        return [[] for _ in batch]
+
+    torch = SimpleNamespace(get_num_threads=lambda: 1, device=str)
+    package = SimpleNamespace(load_model=lambda *_, **__: Asr(), GigaAMASR=Asr, GigaAMDualASR=type("Dual", (), {}))
+    monkeypatch.setitem(sys.modules, "gigaam", package)
+    monkeypatch.setitem(sys.modules, "gigaam.encoder", SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "silero_vad", SimpleNamespace(load_silero_vad=object))
+    monkeypatch.setattr(GigaAmModel, "_recognise", recognise)
+    _torch_threads.cache_clear()
+    try:
+        GigaAmModel("v3_e2e_rnnt", device, download_root=str(tmp_path), batch_size=batch_size)
+    finally:
+        _torch_threads.cache_clear()
+    assert seen == expected
 
 
 def test_concurrent_calls_get_their_own_speech_detector_and_later_ones_reuse_it():

@@ -204,6 +204,20 @@ class GigaAmModel:
         self._sequence_vad: Any = None
         if self._short_wav:
             self._sequence_vad = self._silero.load_silero_vad(sequence=True, sampling_rate=SAMPLE_RATE)
+        if device == "cuda":
+            self._warm_up()
+
+    def _warm_up(self) -> None:
+        """Let CUDA prepare its kernels now and not during the first request, which would wait 1.6 s.
+
+        Noise and not silence, so that the decoder has something to do. A batch of two has
+        its own preparation of about 0.4 s. A CPU gains nothing from this.
+        """
+
+        noise = np.random.default_rng(0).normal(0.0, 0.05, 3 * SAMPLE_RATE).astype(np.float32)
+        self._recognise(noise, [(0.0, 3.0)])
+        if self._batch_size > 1:
+            self._recognise(noise, [(0.0, 3.0), (0.0, 2.0)])
 
     def transcribe(self, audio: str | np.ndarray, **_options: Any) -> tuple[Iterator[Segment], Info]:
         pcm = _short_pcm(audio) if self._short_wav and isinstance(audio, str) else None
